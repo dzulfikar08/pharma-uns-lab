@@ -7,11 +7,17 @@ COPY uns ./uns
 COPY edge ./edge
 COPY historian ./historian
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \
+    # The target cache is shared between checkouts (part1 tag, main): make our sources newer than
+    # any cached artefact so cargo never reuses one built from other code.
+    find uns edge historian -type f -exec touch {} + && \
     CARGO_PROFILE_RELEASE_DEBUG=0 cargo build --release -j 2 -p edge -p historian && cp target/release/edge target/release/historian /usr/local/bin/
 
 FROM debian:bookworm-slim AS edge
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+# libfaketime: the clock-offset test shifts the edge's clock with LD_PRELOAD and FAKETIME.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libfaketime && rm -rf /var/lib/apt/lists/* \
+ && ln -s "$(find /usr/lib -name libfaketime.so.1 | head -1)" /usr/local/lib/libfaketime.so.1
 COPY --from=build /usr/local/bin/edge /usr/local/bin/edge
+VOLUME /data
 ENTRYPOINT ["/usr/local/bin/edge"]
 
 FROM debian:bookworm-slim AS historian

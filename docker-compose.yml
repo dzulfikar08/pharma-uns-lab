@@ -1,10 +1,23 @@
-# pharma-uns-lab, part 1: DCS and energy meters -> edge -> HiveMQ CE -> historian -> TimescaleDB.
+# pharma-uns-lab: DCS and energy meters -> edge -> HiveMQ CE -> historian -> TimescaleDB.
 # FORMAT=json|sparkplug and UNITS=<n> pick the run: `FORMAT=sparkplug UNITS=50 docker compose up -d --build`.
+# Two networks: `plant` (DCS, meters, edge) and `uns` (edge, broker, historian, database), so the
+# edge's uplink can be cut without touching its link to the DCS (tools/faults.sh).
 name: pharma-uns-lab
+
+networks:
+  plant:
+  uns:
+
+volumes:
+  edge-data:
 
 services:
   broker:
     image: hivemq/hivemq-ce:2025.5
+    networks: [uns]
+    # The JVM would size its heap from the whole VM; keep it to what the lab's VM can spare.
+    environment:
+      JAVA_OPTS: -Xmx${BROKER_HEAP:-768m}
     ports: ["127.0.0.1:1883:1883"]
     volumes:
       - ./broker/config.xml:/opt/hivemq/conf/config.xml:ro
@@ -15,9 +28,12 @@ services:
 
   db:
     image: timescale/timescaledb:2.24.0-pg17
+    networks: [uns]
     environment:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: historian
+      # timescaledb-tune would size shared_buffers etc. from the whole VM.
+      TS_TUNE_MEMORY: ${DB_MEMORY:-1GB}
     ports: ["127.0.0.1:5432:5432"]
     volumes:
       - ./db/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
@@ -29,6 +45,7 @@ services:
   dcs-sim:
     build: ./sim
     command: ["python", "-m", "pharma_uns_sim.dcs", "--port", "4840"]
+    networks: [plant]
     environment:
       UNITS: ${UNITS:-1}
     ports: ["127.0.0.1:4840:4840"]
@@ -36,11 +53,14 @@ services:
   ems-sim:
     build: ./sim
     command: ["python", "-m", "pharma_uns_sim.ems", "--port", "5020"]
+    networks: [plant]
     environment:
       UNITS: ${UNITS:-1}
 
   edge:
+    image: ${EDGE_IMAGE:-pharma-uns-lab-edge}
     build: { context: ., target: edge }
+    networks: [plant, uns]
     environment:
       FORMAT: ${FORMAT:-json}
       UNITS: ${UNITS:-1}
@@ -51,15 +71,27 @@ services:
       PUBLISH_MS: ${PUBLISH_MS:-250}
       MQTT_NODELAY: ${MQTT_NODELAY:-1}
       MAX_NOTIFICATIONS: ${MAX_NOTIFICATIONS:-500}
+      STORE_PATH: /data/journal.db
+      STORE_SYNC: ${STORE_SYNC:-NORMAL}
+      BACKFILL: ${BACKFILL:-live-first}
+      BACKFILL_WINDOW: ${BACKFILL_WINDOW:-200}
+      BACKFILL_RATE: ${BACKFILL_RATE:-10000}
+      # Clock-offset test: FAKETIME=+5s with LD_PRELOAD=/usr/local/lib/libfaketime.so.1
+      FAKETIME: ${FAKETIME:-}
+      FAKETIME_DONT_FAKE_MONOTONIC: "1"
+      LD_PRELOAD: ${EDGE_PRELOAD:-}
     volumes:
       - ./config:/config:ro
+      - edge-data:/data
     depends_on:
       broker: { condition: service_healthy }
       dcs-sim: { condition: service_started }
       ems-sim: { condition: service_started }
 
   historian:
+    image: pharma-uns-lab-historian
     build: { context: ., target: historian }
+    networks: [uns]
     environment:
       MQTT_HOST: broker
       PG_URL: host=db port=5432 user=postgres password=postgres dbname=historian

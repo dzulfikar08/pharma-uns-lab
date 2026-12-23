@@ -4,12 +4,13 @@
 //! FORMAT=sparkplug  Sparkplug B: NBIRTH/DBIRTH, then one DDATA per device per batch, metrics by alias
 //!
 //! Source timestamps come from the DCS (OPC UA SourceTimestamp) or, for Modbus, from the poll.
-//! Part 1 publishes straight to the broker: no store-and-forward yet (that is part 2).
+//! Every sample goes through a store-and-forward journal (store.rs) before it is published.
 
 mod config;
 mod modbus;
 mod opcua;
 mod publish;
+mod store;
 
 use std::time::Duration;
 

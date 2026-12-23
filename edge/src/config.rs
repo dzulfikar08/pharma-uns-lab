@@ -20,6 +20,24 @@ pub struct Config {
     pub max_notifications: u32,
     pub modbus_poll_ms: u64,
     pub edge_node: String,
+    /// Store-and-forward journal (SQLite file), its `synchronous` setting and how long delivered rows are kept.
+    pub store_path: String,
+    pub store_sync: String,
+    pub retain_s: u64,
+    /// After an outage: `live-first` publishes live data at once and the backlog beside it (flagged
+    /// historical); `in-order` holds live data until the backlog is out.
+    pub backfill: String,
+    /// Backlog messages in flight at once, and rows read from the journal per fetch.
+    pub backfill_window: usize,
+    pub backfill_chunk: usize,
+    /// Backlog samples per second, at most (0 = as fast as the broker acknowledges). A PUBACK only
+    /// means the broker has the message: faster than the historian takes it, the broker's queue for
+    /// the historian fills and the rest is dropped.
+    pub backfill_rate: u64,
+    /// Sparkplug primary host application id: publish only while its STATE is online ("" = don't wait).
+    pub primary_host: String,
+    /// No PUBACK for this long with messages in flight: treat the link as dead and reconnect.
+    pub ack_timeout_ms: u64,
 }
 
 fn env(k: &str, d: &str) -> String {
@@ -42,6 +60,15 @@ impl Config {
             max_notifications: env("MAX_NOTIFICATIONS", "500").parse()?,
             modbus_poll_ms: env("MODBUS_POLL_MS", "1000").parse()?,
             edge_node: env("EDGE_NODE", "edge-adc1"),
+            store_path: env("STORE_PATH", "data/journal.db"),
+            store_sync: env("STORE_SYNC", "NORMAL"),
+            retain_s: env("RETAIN_S", "7200").parse()?,
+            backfill: env("BACKFILL", "live-first"),
+            backfill_window: env("BACKFILL_WINDOW", "200").parse()?,
+            backfill_chunk: env("BACKFILL_CHUNK", "20000").parse()?,
+            backfill_rate: env("BACKFILL_RATE", "10000").parse()?,
+            primary_host: env("PRIMARY_HOST", "historian"),
+            ack_timeout_ms: env("ACK_TIMEOUT_MS", "10000").parse()?,
         };
         let mut c = c;
         c.meters = env("METERS", &c.units.min(50).to_string()).parse()?;
@@ -50,6 +77,12 @@ impl Config {
         }
         if c.format != "json" && c.format != "sparkplug" {
             bail!("FORMAT must be json or sparkplug, got {}", c.format);
+        }
+        if c.backfill != "live-first" && c.backfill != "in-order" {
+            bail!(
+                "BACKFILL must be live-first or in-order, got {}",
+                c.backfill
+            );
         }
         Ok(c)
     }

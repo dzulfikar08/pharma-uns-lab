@@ -69,6 +69,8 @@ class Unit:
         self.ph = 7.2
         self.bad_until: dict[str, float] = {}
         self.t0 = rng.uniform(0, 100)
+        # Watchdog counter: +1 every scan, so a consumer can count exactly what it missed.
+        self.watchdog = 0
 
     async def build(self, server: Server, idx: int, area) -> None:
         async def obj(parent, name):
@@ -97,6 +99,7 @@ class Unit:
             (pit, f"{p}/PV", 0.0, D),
             (cr, f"{self.cr}/BATCH_ID", "", S), (cr, f"{self.cr}/RECIPE", RECIPE, S),
             (cr, f"{self.cr}/PHASE", "", S), (cr, f"{self.cr}/PHASE_STATE", "IDLE", S), (cr, f"{self.cr}/STEP", 0, I),
+            (cr, f"{self.cr}/WATCHDOG", 0, I),
         ]:
             await var(parent, path, init, vt)
         self.tags = dict(t=t, a=a, s=s, f=f, p=p)
@@ -158,6 +161,8 @@ class Unit:
             (f"{t['f']}/PV", round(flow, 3), self._quality(f"{t['f']}/PV", now)),
             (f"{t['p']}/PV", round(tmp, 4), GOOD),
         ]
+        self.watchdog += 1
+        out.append((f"{self.cr}/WATCHDOG", self.watchdog, GOOD))
         hi = self.temp > tsp + 1.5
         if hi != self.params[f"{t['t']}/HI_ALM"].value:
             out.append((f"{t['t']}/HI_ALM", hi, GOOD))

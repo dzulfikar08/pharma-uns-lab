@@ -1,0 +1,10 @@
+run_at,scenario,edge,format,units,backfill,backfill_rate,store_sync,outage_s,tags,rows,watchdog_expected,watchdog_missing,journal_rows,journal_missing,journal_undelivered,historian_extra,dup_live,dup_backfill,dup_birth,backfill_rows,out_of_order,seq_gaps,seq_lost,rebirths,edge_backfill_ms,last_outage_row_s,live_p50_ms,live_p99_ms,live_max_ms,recovery_live_p50_ms,recovery_live_p99_ms,recovery_live_max_ms,meter_lag_p50_ms,edge_lag_p50_ms,edge_cpu_pct,historian_cpu_pct,db_cpu_pct
+2026-12-23T11:33:50Z,cut,part2,json,500,live-first,0,NORMAL,60,7650,246522,48281,21469,339841,158311,0,0,0,0,0,37538,0,0,0,0,2093,3.1,167,2108,3075,157,1293,1771,6,,6.5,1.4,5.3
+2026-12-23T11:40:31Z,cut,part2,json,500,live-first,5000,NORMAL,60,7650,545084,70886,0,471797,0,0,0,0,0,0,198722,0,0,0,0,39802,40.3,171,543,626,189,328,403,12,,4.7,3.3,14.6
+2026-12-23T11:43:10Z,cut,part2,json,500,live-first,10000,NORMAL,60,7650,459351,58220,0,386172,0,0,0,0,0,0,196532,0,0,0,0,19545,19.7,170,305,368,194,510,553,7,,4.7,3.1,12.2
+2026-12-23T11:45:44Z,cut,part2,sparkplug,500,live-first,0,NORMAL,60,7650,408861,50598,0,339812,0,0,0,0,13800,1500,220686,0,0,0,0,522,2.9,143,272,296,177,2242,2442,4,18,1.9,0.8,7.2
+2026-12-23T11:48:53Z,historian,part2,sparkplug,50,live-first,10000,NORMAL,60,900,52702,4585,15,42741,92,0,0,0,1600,1100,26918,0,0,0,1,4810,4.1,136,247,255,137,243,248,5,4,1.2,0.7,1.2
+2026-12-23T11:51:35Z,edgekill,part2,sparkplug,50,live-first,10000,NORMAL,90,900,53619,6105,1470,43443,0,0,0,0,1800,100,27516,0,0,0,0,4904,4.2,154,264,271,125,234,284,6,5,1.1,0.1,1.5
+2026-12-23T11:52:51Z,broker,part2,sparkplug,50,live-first,10000,NORMAL,60,900,27008,1805,0,17304,0,0,0,0,1399,401,2396,0,0,0,0,2423,3.5,127,241,253,128,241,253,6,5,0.8,0.4,2.2
+2026-12-23T11:54:58Z,clock,part2,sparkplug,50,live-first,10000,NORMAL,60,900,50477,4320,0,39533,0,0,0,0,900,0,0,0,0,0,0,,0.2,109,223,245,108,214,223,-4994,-4996,1.6,0.7,3.7
+2026-12-23T11:58:22Z,historian,part2,sparkplug,50,live-first,10000,NORMAL,60,900,52797,4585,0,42746,0,0,0,0,1600,200,26980,0,0,0,0,4857,4.1,138,251,260,139,296,518,6,4,1.0,0.6,1.3

@@ -18,6 +18,7 @@ opcua_tags:
   - { node: "CR-{cr}/PHASE",           path: "conjugation/cr-{cr}/batch/phase", type: string }
   - { node: "CR-{cr}/PHASE_STATE",     path: "conjugation/cr-{cr}/batch/phase-state", type: string }
   - { node: "CR-{cr}/STEP",            path: "conjugation/cr-{cr}/batch/step", type: int }
+  - { node: "CR-{cr}/WATCHDOG",        path: "conjugation/cr-{cr}/watchdog", type: int }
   - { node: "UF-{uf}/FIC-{uf}/PV",     path: "ufdf/uf-{uf}/fic-{uf}/pv",            unit: "L/min" }
   - { node: "UF-{uf}/PIT-{uf}/PV",     path: "ufdf/uf-{uf}/pit-{uf}/pv",            unit: bar }
 

@@ -4,7 +4,8 @@ A unified namespace (UNS) for a simulated pharma production suite, built the way
 want its connectivity built: every value keeps its source timestamp and its quality from the
 control system to the historian, and every step is measured.
 
-Part 1 (this commit) is the data path:
+Part 1 is the data path (`git tag part1`); part 2 adds store-and-forward and measures what
+reaches the historian through an outage.
 
 ```
 DCS simulator ──OPC UA──┐
@@ -37,6 +38,20 @@ Energy meters ─Modbus───┘    JSON UNS or Sparkplug B
 
 Both formats give the historian the same tag names, so the same queries work on either.
 
+Part 2 added:
+
+- **A journal at the edge** (`edge/src/store.rs`, SQLite in WAL mode): every sample is written
+  before it is published and marked delivered on the broker's PUBACK. After a link cut, a broker
+  restart or an edge restart, the rest goes out again flagged as stored (`is_historical` in
+  Sparkplug, `"h":true` in JSON), live data first (`BACKFILL=live-first`) or after the backlog
+  (`in-order`), at most `BACKFILL_RATE` samples a second (default 10,000). A Sparkplug edge publishes
+  only while the historian's `STATE` is online.
+- **A historian that acknowledges only what it has committed**: a persistent session, PUBACK after the
+  transaction, rows keyed on (tag, source time) so a repeat is stored once and counted, Sparkplug
+  alias state kept in the database, and the Sparkplug primary host `STATE`.
+- **A watchdog counter** in every simulated reactor (+1 a second), so loss is counted exactly.
+- Two Docker networks, `plant` and `uns`, so the edge's uplink can be cut on its own.
+
 ## Run it
 
 Needs Docker with Compose.
@@ -47,7 +62,19 @@ FORMAT=sparkplug UNITS=50 docker compose up -d     # Sparkplug B, 50 units
 docker compose exec db psql -U postgres -d historian \
   -c "select tag, value, value_text, quality, source_time from samples order by source_time desc limit 20"
 tools/bench.sh                                     # the part 1 measurements
+SCENARIO=cut OUTAGE_S=600 FORMAT=sparkplug UNITS=200 tools/faults.sh   # one part 2 fault run
+tools/part2-matrix.sh a                            # the part 2 runs (steady, a, b, c)
 ```
+
+The part 2 runs compare against the part 1 edge, built from its tag:
+
+```sh
+git worktree add /tmp/pharma-uns-lab-part1 part1
+docker build --target edge -t pharma-uns-lab-edge:part1 /tmp/pharma-uns-lab-part1
+```
+
+Since part 2, each unit has a 15th DCS parameter (the watchdog), so `tools/bench.sh` now counts
+900 tags at 50 units where part 1 counted 850.
 
 ## Measurements
 
@@ -63,15 +90,30 @@ tools/bench.sh                                     # the part 1 measurements
   client, the OPC UA client's 1,000-entry array limit, Sparkplug births missing tags without a
   value yet, and HiveMQ CE's per-client queue of 1,000 dropping the end of a birth burst.
 
+Part 2: [docs/part2.md](docs/part2.md), raw numbers in [docs/results/part2.csv](docs/results/part2.csv).
+At 200 units (3,150 tags):
+
+- With Sparkplug B nothing was lost through a 10-minute link cut, a broker restart or a 5-minute
+  historian outage; the 860,000-value backlog of the cut went out in 88 s beside live data, whose
+  p99 stayed at 234 ms.
+- A PUBACK only means the broker has the message. Sent at 10,000 values a second, a JSON backlog
+  overflowed the broker's queue for the historian and 280,000 values were lost after the edge had
+  been told they were delivered; at 5,000 a second nothing was lost.
+- Only Sparkplug knows the historian is gone (its `STATE`). With the historian down for 5 minutes the
+  Sparkplug edge lost nothing and the JSON edge lost 57,264 of 255,140 watchdog values.
+- Killing the edge loses what the DCS produced while it was dead, and nothing it had journaled.
+- Sending the backlog before live data made fresh values 17 to 18 s late; live first kept them on
+  time.
+- The journal added 17 to 32 ms at p99 at 500 units.
+
 ## What it does not do yet
 
-- No store-and-forward: if the broker or the link is down, the edge loses data. Part 2 adds it
-  and measures loss, duplicates, ordering and backfill under link cuts, broker restarts and clock
-  offsets.
+- No recovery of what the edge never saw: an edge that is down misses DCS values, which only the
+  DCS's own history (OPC UA HistoryRead) could fill in.
 - No validation package. Part 3: GAMP 5 category assessment, URS/FS, test scripts with acceptance
   criteria, an automated OQ run that produces evidence and a traceability matrix.
-- No security. OPC UA runs with security mode None, MQTT has no TLS or logins, everything is on one
-  Docker network. Part 4: zones and conduits (IEC 62443), a DMZ broker bridge, and tests of what
+- No security. OPC UA runs with security mode None, MQTT has no TLS or logins, everything is on two flat
+  Docker networks. Part 4: zones and conduits (IEC 62443), a DMZ broker bridge, and tests of what
   each zone cannot reach.
 - One laptop. Numbers show trade-offs, not product figures.
 

@@ -63,6 +63,9 @@ pub struct JsonPayload {
     pub v: Value,
     pub q: Quality,
     pub t: i64,
+    /// Store-and-forward: a stored value sent after an outage, not the tag's current value.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub h: bool,
 }
 
 /// The tag model shared by edge and historian.

@@ -90,7 +90,7 @@ Since part 2, each unit has a 15th DCS parameter (the watchdog), so `tools/bench
   client, the OPC UA client's 1,000-entry array limit, Sparkplug births missing tags without a
   value yet, and HiveMQ CE's per-client queue of 1,000 dropping the end of a birth burst.
 
-Part 2: [docs/part2.md](docs/part2.md), raw numbers in [docs/results/part2.csv](docs/results/part2.csv).
+Part 2: [docs/part2.md](docs/part2.md), raw numbers in [docs/results/part2.csv](docs/results/part2.csv). Write-up: [What a PUBACK promises](https://dzulfikar.com/articles/pharma-uns-lab-store-and-forward/).
 At 200 units (3,150 tags):
 
 - With Sparkplug B nothing was lost through a 10-minute link cut, a broker restart or a 5-minute

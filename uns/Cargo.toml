@@ -1,0 +1,12 @@
+[package]
+name = "uns"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+prost = "0.14.6"
+serde = { version = "1.0.230", features = ["derive"] }
+
+[build-dependencies]
+prost-build = "0.14.6"

@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<!-- HiveMQ CE for the lab. One change from the image's default: the per-client queue.
+     HiveMQ queues messages for a subscriber whose in-flight window is full, up to max-queue-size,
+     and by default (1000, strategy discard) drops the rest. A Sparkplug birth burst at 500 units
+     is 1,051 messages, so the default lost the last births. -->
+<hivemq>
+    <listeners>
+        <tcp-listener>
+            <port>1883</port>
+            <bind-address>0.0.0.0</bind-address>
+        </tcp-listener>
+    </listeners>
+    <mqtt>
+        <queued-messages>
+            <max-queue-size>20000</max-queue-size>
+            <strategy>discard</strategy>
+        </queued-messages>
+    </mqtt>
+</hivemq>

@@ -1,0 +1,69 @@
+# pharma-uns-lab, part 1: DCS and energy meters -> edge -> HiveMQ CE -> historian -> TimescaleDB.
+# FORMAT=json|sparkplug and UNITS=<n> pick the run: `FORMAT=sparkplug UNITS=50 docker compose up -d --build`.
+name: pharma-uns-lab
+
+services:
+  broker:
+    image: hivemq/hivemq-ce:2025.5
+    ports: ["127.0.0.1:1883:1883"]
+    volumes:
+      - ./broker/config.xml:/opt/hivemq/conf/config.xml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/1883'"]
+      interval: 3s
+      retries: 30
+
+  db:
+    image: timescale/timescaledb:2.24.0-pg17
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: historian
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "historian"]
+      interval: 3s
+      retries: 30
+
+  dcs-sim:
+    build: ./sim
+    command: ["python", "-m", "pharma_uns_sim.dcs", "--port", "4840"]
+    environment:
+      UNITS: ${UNITS:-1}
+    ports: ["127.0.0.1:4840:4840"]
+
+  ems-sim:
+    build: ./sim
+    command: ["python", "-m", "pharma_uns_sim.ems", "--port", "5020"]
+    environment:
+      UNITS: ${UNITS:-1}
+
+  edge:
+    build: { context: ., target: edge }
+    environment:
+      FORMAT: ${FORMAT:-json}
+      UNITS: ${UNITS:-1}
+      UNS_FILE: /config/uns.yaml
+      OPCUA_ENDPOINT: opc.tcp://dcs-sim:4840/dcs
+      MODBUS_ADDR: ems-sim:5020
+      MQTT_HOST: broker
+      PUBLISH_MS: ${PUBLISH_MS:-250}
+      MQTT_NODELAY: ${MQTT_NODELAY:-1}
+      MAX_NOTIFICATIONS: ${MAX_NOTIFICATIONS:-500}
+    volumes:
+      - ./config:/config:ro
+    depends_on:
+      broker: { condition: service_healthy }
+      dcs-sim: { condition: service_started }
+      ems-sim: { condition: service_started }
+
+  historian:
+    build: { context: ., target: historian }
+    environment:
+      MQTT_HOST: broker
+      PG_URL: host=db port=5432 user=postgres password=postgres dbname=historian
+      MQTT_NODELAY: ${MQTT_NODELAY:-1}
+    depends_on:
+      broker: { condition: service_healthy }
+      db: { condition: service_healthy }

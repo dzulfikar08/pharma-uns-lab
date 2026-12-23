@@ -1,0 +1,30 @@
+# The lab's unified namespace: ISA-95 levels above, one template per unit below.
+# Topic of a tag = <enterprise>/<site>/<area>/<path>. {cr}, {uf} and {n} are filled per unit
+# (unit 1: cr=101, uf=201, n=1). Node ids are the DCS simulator's string ids (ns = its namespace URI).
+enterprise: labpharma
+site: sg01
+area: adc-suite-1
+
+opcua_tags:
+  - { node: "CR-{cr}/TIC-{cr}/PV",     path: "conjugation/cr-{cr}/tic-{cr}/pv",     unit: degC }
+  - { node: "CR-{cr}/TIC-{cr}/SP",     path: "conjugation/cr-{cr}/tic-{cr}/sp",     unit: degC }
+  - { node: "CR-{cr}/TIC-{cr}/OUT",    path: "conjugation/cr-{cr}/tic-{cr}/out",    unit: "%" }
+  - { node: "CR-{cr}/TIC-{cr}/HI_ALM", path: "conjugation/cr-{cr}/tic-{cr}/hi-alm",      type: bool }
+  - { node: "CR-{cr}/AIC-{cr}/PV",     path: "conjugation/cr-{cr}/aic-{cr}/pv",     unit: pH }
+  - { node: "CR-{cr}/AIC-{cr}/SP",     path: "conjugation/cr-{cr}/aic-{cr}/sp",     unit: pH }
+  - { node: "CR-{cr}/SIC-{cr}/PV",     path: "conjugation/cr-{cr}/sic-{cr}/pv",     unit: rpm }
+  - { node: "CR-{cr}/BATCH_ID",        path: "conjugation/cr-{cr}/batch/id", type: string }
+  - { node: "CR-{cr}/RECIPE",          path: "conjugation/cr-{cr}/batch/recipe", type: string }
+  - { node: "CR-{cr}/PHASE",           path: "conjugation/cr-{cr}/batch/phase", type: string }
+  - { node: "CR-{cr}/PHASE_STATE",     path: "conjugation/cr-{cr}/batch/phase-state", type: string }
+  - { node: "CR-{cr}/STEP",            path: "conjugation/cr-{cr}/batch/step", type: int }
+  - { node: "UF-{uf}/FIC-{uf}/PV",     path: "ufdf/uf-{uf}/fic-{uf}/pv",            unit: "L/min" }
+  - { node: "UF-{uf}/PIT-{uf}/PV",     path: "ufdf/uf-{uf}/pit-{uf}/pv",            unit: bar }
+
+# type: double (default), string, bool or int. Sparkplug births need it for a tag that has no
+# value yet, and the historian keeps it as the tag's declared type.
+# Energy meter per unit (first 50 units): Modbus device id = n, float32 big-endian in holding registers.
+modbus_tags:
+  - { register: 0, path: "utilities/em-{n}/power",   unit: kW }
+  - { register: 2, path: "utilities/em-{n}/energy",  unit: kWh }
+  - { register: 4, path: "utilities/em-{n}/voltage", unit: V }

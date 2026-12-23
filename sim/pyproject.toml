@@ -1,0 +1,19 @@
+[project]
+name = "pharma-uns-sim"
+version = "0.1.0"
+description = "DCS (OPC UA, DeltaV-style batch area) and energy meter (Modbus TCP) simulators for pharma-uns-lab"
+authors = [
+    { name = "Dzulfikar Ats Tsauri", email = "dzulfikar.at@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "asyncua>=3.0.0",
+    "pymodbus>=3.16.3",
+]
+
+[project.scripts]
+pharma-uns-sim = "pharma_uns_sim:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"

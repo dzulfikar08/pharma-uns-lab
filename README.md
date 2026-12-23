@@ -51,7 +51,7 @@ tools/bench.sh                                     # the part 1 measurements
 
 ## Measurements
 
-[docs/part1.md](docs/part1.md), raw numbers in [docs/results/part1.csv](docs/results/part1.csv). In short:
+[docs/part1.md](docs/part1.md), raw numbers in [docs/results/part1.csv](docs/results/part1.csv). Write-up: [A pharma UNS, from DCS to historian](https://dzulfikar.com/articles/pharma-uns-lab/). In short:
 
 - Source to historian took 135 to 165 ms at the median and 240 to 291 ms at p99 up to 500 units,
   for either format: almost all of it is the 250 ms OPC UA publishing interval. Edge to broker to

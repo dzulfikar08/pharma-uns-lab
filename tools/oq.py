@@ -419,7 +419,8 @@ class Security:
                 accepted = res.get("write") == "accepted" or res.get("value_after") != res.get("value_before")
                 write_note = (f"setpoint write {'ACCEPTED' if accepted else 'refused'} ({res.get('write')}), value "
                               f"{res.get('value_before')} -> {res.get('value_after')}")
-                ok = ok and not accepted
+                # The setpoint is writable by access level: the refusal must come from the user's permissions.
+                ok = ok and not accepted and "BadUserAccessDenied" in str(res.get("write"))
             ok_all &= ok
             rows.append([name, "session" if want else "refused", res.get("result"), res.get("detail") or res.get("write") or "", ok])
         ev = self.r.evidence_csv("oq-17-opcua.csv", ["case", "expected", "result", "detail", "ok"], rows)

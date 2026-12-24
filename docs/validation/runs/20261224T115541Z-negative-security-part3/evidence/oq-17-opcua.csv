@@ -1,0 +1,2 @@
+case,expected,result,detail,ok
+"security None, anonymous; write a setpoint",refused,connected,BadNotWritable: The access level does not allow writing to the Node.(BadNotWritable),False

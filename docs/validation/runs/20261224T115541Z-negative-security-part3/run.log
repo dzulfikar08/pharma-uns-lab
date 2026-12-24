@@ -1,0 +1,10 @@
+[11:55:42] negative control: starting the stack at part3 (3399cba4346e) from /var/folders/md/bvmrps854rn_6d627dyl5t6r0000gn/T/pharma-uns-lab-neg-tujhborz
+[11:55:55] stack at part3 started
+[11:56:22] security tests: start
+[11:56:33] OQ-14 FAIL: 222 connection attempts from 6 containers: 8 open where the zone model says closed (edge -> broker uns:1883; edge -> broker uns:9010; edge -> db uns:5432; broker -> db uns:5432; historian -> broker uns:1883; historian -> broker uns:9010; db -> broker uns:1883; db -> broker uns:9010); 5 of 9 specified flows open (not open: bridge -> dmz-broker:8883; bridge -> site-broker:8883; edge -> site-broker:8883; historian -> dmz-broker:8883); internet reachable from 12 containers
+[11:56:35] OQ-15 FAIL: broker: 0 of 1 as expected; not as expected: broker plain TCP 1883, no login: connected
+[11:56:44] OQ-16 FAIL: 0 of 3 publish/subscribe attempts as expected (not as expected: anonymous publish spBv1.0/labpharma-sg01/DBIRTH/edge-adc1/probe: Success; anonymous subscribe #: Granted QoS 1; anonymous publish spBv1.0/labpharma-sg01/DCMD/edge-adc1/x: Success); fabricated conjugation/cr-101/tic-101/pv = 999.25 stored 1 times
+[11:56:44] OQ-17 FAIL: 0 of 1 cases as expected (not as expected: security None, anonymous; write a setpoint: connected); setpoint write refused (BadNotWritable: The access level does not allow writing to the Node.(BadNotWritable)), value 37.0 -> 37.0
+[11:57:10] OQ-18 FAIL: arrived at the edge's command topic: reboot command, rebirth plus a setpoint write, rebirth only (of: reboot command, rebirth plus a setpoint write, rebirth only); DCMD publish from above ACCEPTED (Success)
+[11:57:10] security tests: end
+[11:57:11] result FAIL (negative control: the security tests against the stack at part3, expected to fail); report docs/validation/runs/20261224T115541Z-negative-security-part3/report.md

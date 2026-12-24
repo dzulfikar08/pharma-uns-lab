@@ -1,0 +1,40 @@
+{
+  "OQ-14": {
+    "passed": false,
+    "actual": "222 connection attempts from 6 containers: 8 open where the zone model says closed (edge -> broker uns:1883; edge -> broker uns:9010; edge -> db uns:5432; broker -> db uns:5432; historian -> broker uns:1883; historian -> broker uns:9010; db -> broker uns:1883; db -> broker uns:9010); 5 of 9 specified flows open (not open: bridge -> dmz-broker:8883; bridge -> site-broker:8883; edge -> site-broker:8883; historian -> dmz-broker:8883); internet reachable from 12 containers",
+    "evidence": [
+      "evidence/oq-14-reachability.csv",
+      "evidence/oq-14-networks.json",
+      "evidence/oq-14-matrix.md"
+    ]
+  },
+  "OQ-15": {
+    "passed": false,
+    "actual": "broker: 0 of 1 as expected; not as expected: broker plain TCP 1883, no login: connected",
+    "evidence": [
+      "evidence/oq-15-mqtt-authentication.csv"
+    ]
+  },
+  "OQ-16": {
+    "passed": false,
+    "actual": "0 of 3 publish/subscribe attempts as expected (not as expected: anonymous publish spBv1.0/labpharma-sg01/DBIRTH/edge-adc1/probe: Success; anonymous subscribe #: Granted QoS 1; anonymous publish spBv1.0/labpharma-sg01/DCMD/edge-adc1/x: Success); fabricated conjugation/cr-101/tic-101/pv = 999.25 stored 1 times",
+    "evidence": [
+      "evidence/oq-16-mqtt-authorization.csv"
+    ]
+  },
+  "OQ-17": {
+    "passed": false,
+    "actual": "0 of 1 cases as expected (not as expected: security None, anonymous; write a setpoint: connected); setpoint write refused (BadNotWritable: The access level does not allow writing to the Node.(BadNotWritable)), value 37.0 -> 37.0",
+    "evidence": [
+      "evidence/oq-17-opcua.csv"
+    ]
+  },
+  "OQ-18": {
+    "passed": false,
+    "actual": "arrived at the edge's command topic: reboot command, rebirth plus a setpoint write, rebirth only (of: reboot command, rebirth plus a setpoint write, rebirth only); DCMD publish from above ACCEPTED (Success)",
+    "evidence": [
+      "evidence/oq-18-commands.csv",
+      "evidence/oq-18-arrived.json"
+    ]
+  }
+}

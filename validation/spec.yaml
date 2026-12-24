@@ -315,7 +315,7 @@ tests:
     title: The DCS accepts only the edge, encrypted, and nobody can write to it
     fs: [FS-13]
     phase: security
-    acceptance: Security mode None, anonymous login, a wrong password and an impostor certificate (same CA and application URI as the edge, not pinned) are refused; the edge's certificate with its password opens a session (positive control), in which writing a setpoint is refused and the value is unchanged.
+    acceptance: Security mode None, anonymous login, a wrong password and an impostor certificate (same CA and application URI as the edge, not pinned) are refused; the edge's certificate with its password opens a session (positive control), in which writing a setpoint (writable by its access level, as on a DCS) is refused for lack of permission (BadUserAccessDenied) and the value is unchanged.
   - id: OQ-18
     title: Only rebirth requests reach the plant from above
     fs: [FS-14]

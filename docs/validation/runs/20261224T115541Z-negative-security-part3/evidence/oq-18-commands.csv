@@ -1,0 +1,5 @@
+sent from above,publish result,ack
+reboot command,connected,Success
+rebirth plus a setpoint write,connected,Success
+rebirth only (positive control),connected,Success
+DCMD with a setpoint write,connected,Success

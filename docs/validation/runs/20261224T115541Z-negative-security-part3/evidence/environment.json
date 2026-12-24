@@ -1,0 +1,43 @@
+{
+  "run_id": "20261224T115541Z-negative-security-part3",
+  "commit": "3399cba4346e20a44270e2d9082ff285109c1a0d",
+  "dirty": false,
+  "edge_image": "pharma-uns-lab-edge",
+  "negative_control": false,
+  "spec_sha256": "b40f5b770ab685b3385886242a1b95c12d6d49661587d4a97c14d1b1706cbb0d",
+  "runner_sha256": "210b696015ab3147bf528d8ca70f8edf86da938b224cdfdd032eb4318c3ed477",
+  "compose_env": {
+    "FORMAT": "sparkplug",
+    "BACKFILL": "live-first",
+    "BACKFILL_RATE": "10000",
+    "BACKFILL_WINDOW": "200",
+    "STORE_SYNC": "FULL",
+    "PUBLISH_MS": "250",
+    "OPCUA_SECURITY": "sign-encrypt",
+    "MQTT_PORT": "8883",
+    "UNITS": "50",
+    "TRUTH_UNITS": "1,2,3,4,5",
+    "FAULT_RATE": "0.01",
+    "EDGE_IMAGE": "pharma-uns-lab-edge",
+    "GIT_COMMIT": "3399cba4346e20a44270e2d9082ff285109c1a0d",
+    "FAKETIME": "",
+    "EDGE_PRELOAD": ""
+  },
+  "test_conditions": {
+    "UNITS": 50,
+    "TRUTH_UNITS": "1,2,3,4,5",
+    "FAULT_RATE": "0.01",
+    "baseline_s": 300,
+    "cut_s": 600,
+    "historian_outage_s": 300,
+    "edgekill_cut_s": 300,
+    "edge_dead_s": 30,
+    "clock_s": 180,
+    "clock_offset": "+5s",
+    "settle_s": 30,
+    "recover_timeout_s": 900
+  },
+  "docker": "27.5.1",
+  "host": "Darwin 27.0.0 arm64",
+  "metrics": {}
+}

@@ -83,6 +83,10 @@ class Unit:
             nid = ua.NodeId(path, idx)
             node = await parent.add_variable_with_id(nid, ua.QualifiedName(path.rsplit("/", 1)[-1], idx), ua.Variant(initial, vtype))
             self.params[path] = Param(node, nid, vtype, initial)
+            if path.endswith("/SP"):
+                # Setpoints are writable, as an operator's are on a DCS; who may write is the
+                # server's permission check (part 4: nobody, through this interface).
+                await node.set_writable()
 
         cr = await obj(area, self.cr)
         uf = await obj(area, self.uf)

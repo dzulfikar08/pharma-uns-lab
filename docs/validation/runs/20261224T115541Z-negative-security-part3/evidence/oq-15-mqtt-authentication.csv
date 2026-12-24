@@ -1,0 +1,2 @@
+broker,from,case,expected,result,detail,ok
+broker,edge,"plain TCP 1883, no login",refuse,connected,Success,False

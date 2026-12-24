@@ -1,0 +1,4 @@
+from,identity,action,topic,expected,result,ack,ok
+edge,anonymous,publish,spBv1.0/labpharma-sg01/DBIRTH/edge-adc1/probe,deny,connected,Success,False
+edge,anonymous,subscribe,#,deny,connected,Granted QoS 1,False
+historian,anonymous,publish,spBv1.0/labpharma-sg01/DCMD/edge-adc1/x,deny,connected,Success,False

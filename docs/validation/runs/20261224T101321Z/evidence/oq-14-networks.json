@@ -1,0 +1,29 @@
+{
+  "dcs-sim": {
+    "control": "172.22.0.2"
+  },
+  "ems-sim": {
+    "control": "172.22.0.3"
+  },
+  "edge": {
+    "control": "172.22.0.4",
+    "site": "172.25.0.3"
+  },
+  "site-broker": {
+    "site": "172.25.0.2"
+  },
+  "bridge": {
+    "dmz": "172.23.0.3",
+    "site": "172.25.0.4"
+  },
+  "dmz-broker": {
+    "dmz": "172.23.0.2"
+  },
+  "historian": {
+    "dmz": "172.23.0.4",
+    "enterprise": "172.24.0.3"
+  },
+  "db": {
+    "enterprise": "172.24.0.2"
+  }
+}

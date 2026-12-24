@@ -1,0 +1,28 @@
+$ (update) update samples set value = -1 where tag = 'conjugation/cr-101/watchdog'
+exit 1
+
+ERROR:  permission denied for table samples
+
+$ (delete) delete from samples where tag = 'conjugation/cr-101/watchdog'
+exit 1
+
+ERROR:  permission denied for table samples
+
+$ (truncate) truncate samples
+exit 1
+
+ERROR:  permission denied for table samples
+
+$ (insert copy, on conflict do nothing) insert into samples (source_time, tag, value, value_text, quality, fmt, recv_time) select source_time, tag, value, value_text, quality, 'oq08', now() from samples where tag = 'conjugation/cr-101/watchdog' order by source_time limit 1 on conflict (tag, source_time, value, value_text, quality) do nothing
+exit 0
+INSERT 0 0
+
+
+$ (insert copy) insert into samples (source_time, tag, value, value_text, quality, fmt, recv_time) select source_time, tag, value, value_text, quality, 'oq08', now() from samples where tag = 'conjugation/cr-101/watchdog' order by source_time limit 1
+exit 1
+
+ERROR:  duplicate key value violates unique constraint "_hyper_1_1_chunk_samples_tag_source_time_value_value_text_quali"
+DETAIL:  Key (tag, source_time, value, value_text, quality)=(conjugation/cr-101/watchdog, 2026-12-24 10:13:30.89+00, 2, null, 192) already exists.
+
+stored row before: [['2026-12-24 10:13:30.89+00', '2', 'sparkplug', '1']]
+stored row after:  [['2026-12-24 10:13:30.89+00', '2', 'sparkplug', '1']]

@@ -1,0 +1,21 @@
+{
+  "listener": {
+    "action": "listen",
+    "user": "edge",
+    "cert": true,
+    "result": "connected",
+    "connack": "Success",
+    "ack": "Granted QoS 1",
+    "disconnect": "Normal disconnection",
+    "messages": [
+      {
+        "topic": "spBv1.0/labpharma-sg01/NCMD/edge-adc1",
+        "bytes": 35,
+        "hex": "08d0dcb1bcaa34121a0a144e6f646520436f6e74726f6c2f52656269727468200b7001"
+      }
+    ]
+  },
+  "arrived": [
+    "rebirth only"
+  ]
+}

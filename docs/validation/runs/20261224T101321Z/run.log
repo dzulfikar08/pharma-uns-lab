@@ -1,0 +1,72 @@
+[10:13:21] run 20261224T101321Z: commit 83f88a932548d3e83d7559448ec6ae3d249736cf, edge image pharma-uns-lab-edge
+[10:13:21] building historian, bridge, site-broker, dmz-broker, dcs-sim, ems-sim, edge
+[10:13:37] stack started
+[10:13:42] all 900 tags seen
+[10:14:12] IQ-01 PASS: working tree clean; labels: edge 83f88a932548d3e83d7559448ec6ae3d249736cf, bridge 83f88a932548d3e83d7559448ec6ae3d249736cf, historian 83f88a932548d3e83d7559448ec6ae3d249736cf; commit 83f88a932548
+[10:14:13] IQ-02 PASS: all match
+[10:14:13] IQ-03 PASS: site-broker: HiveMQ CE 2025.5, file RBAC extension 4.6.21; dmz-broker: HiveMQ CE 2025.5, file RBAC extension 4.6.21; TimescaleDB 2.24.0, PostgreSQL 17.7
+[10:14:13] IQ-04 PASS: unique (tag, source_time, value, value_text, quality) index present; historian sessions as historian_writer
+[10:14:13] IQ-05 PASS: tracked files under pki/ or secrets/: none; both ignored: True; secrets found in HEAD: none; site-broker: extensions ['hivemq-file-rbac-extension']; HIVEMQ_JMX_ENABLED=false; dmz-broker: extensions ['hivemq-file-rbac-extension']; HIVEMQ_JMX_ENABLED=false; postgres superuser accepts the image default password: False; edge: secrets ['mqtt-edge', 'opcua-edge']; key files ['edge.key']; bridge: secrets ['mqtt-bridge-dmz', 'mqtt-bridge-site']; key files ['bridge.key']; historian: secrets ['mqtt-historian', 'pg-historian']; key files ['historian.key']
+[10:14:14] security tests: start
+[10:14:16] OQ-14 PASS: 478 connection attempts from 8 containers: 0 open where the zone model says closed; 9 of 9 specified flows open; internet reachable from 0 containers
+[10:15:02] OQ-15 PASS: site-broker: 6 of 6 as expected; dmz-broker: 6 of 6 as expected
+[10:15:24] OQ-16 PASS: 14 of 14 publish/subscribe attempts as expected; fabricated conjugation/cr-101/tic-101/pv = 999.25 stored 0 times
+[10:15:28] OQ-17 PASS: 5 of 5 cases as expected; setpoint write refused (BadUserAccessDenied: User does not have permission to perform the requested operation.(BadUserAccessDenied)), value 25.0 -> 25.0
+[10:15:54] OQ-18 PASS: arrived at the edge's command topic: rebirth only (of: reboot command, rebirth plus a setpoint write, rebirth only); DCMD publish from above refused (Not authorized)
+[10:15:54] security tests: end
+[10:15:54] phase baseline: start
+[10:15:54] OQ-08 PASS: update/delete/truncate: ERROR:  permission denied for table samples; ERROR:  permission denied for table samples; ERROR:  permission denied for table samples; insert copy with on conflict: INSERT 0 0; plain insert copy: ERROR:  duplicate key value violates unique constraint "_hyper_1_1_chunk_samples_tag_source_time_value_value_text_quali"; stored row unchanged: True
+[10:21:24] phase baseline: end
+[10:21:24] phase cut: start
+[10:21:24] uplink cut
+[10:31:24] uplink restored
+[10:31:54] edge backlog delivered: 26607 ms
+[10:32:25] phase cut: end
+[10:32:25] phase dmzcut: start
+[10:32:25] DMZ link cut (bridge to DMZ broker)
+[10:42:25] DMZ link restored
+[10:43:00] edge backlog delivered: 29702 ms
+[10:43:30] phase dmzcut: end
+[10:43:30] phase broker: start
+[10:43:30] restarting the site-broker
+[10:43:35] site-broker restarted
+[10:43:40] edge backlog delivered: 2461 ms
+[10:44:10] restarting the dmz-broker
+[10:44:14] dmz-broker restarted
+[10:44:19] edge backlog delivered: 2300 ms
+[10:45:19] phase broker: end
+[10:45:19] phase historian: start
+[10:45:20] killing the historian
+[10:50:20] historian started
+[10:50:40] edge backlog delivered: 16100 ms
+[10:51:10] phase historian: end
+[10:51:10] phase bridgekill: start
+[10:51:10] killing the bridge
+[10:51:41] bridge started
+[10:51:46] edge backlog delivered: 3680 ms
+[10:52:16] phase bridgekill: end
+[10:52:16] phase edgekill: start
+[10:52:16] uplink cut
+[10:54:46] edge killed
+[10:55:16] edge started (still cut off)
+[10:57:16] uplink restored
+[10:57:37] edge backlog delivered: 14883 ms
+[10:58:07] phase edgekill: end
+[10:58:07] phase clock: start
+[10:58:07] recreating the edge with its clock +5s
+[10:58:17] edge running with offset clock
+[11:01:47] phase clock: end
+[11:01:47] run end; stopping the edge
+[11:01:57] OQ-01 PASS: 900 tags stored, 900 expected; 0 missing, 0 extra
+[11:01:58] OQ-02 PASS: 10531 reference value changes (123 Uncertain, 33 Bad): 0 missing, 0 different; 0 stored values the simulator never wrote (judged in OQ-11)
+[11:01:58] OQ-03 PASS: 105685 live DCS values, p50 157 ms, p99 269 ms, max 327 ms
+[11:01:58] OQ-04 PASS: watchdog values missing 0; journal rows missing 0; 0 of 161596 DCS values held during the cut stored as live (backfill 161146, birth 450); backlog delivered in 26607 ms; live after restore p50 162 / p99 425 / max 486 ms
+[11:01:59] OQ-05 PASS: watchdog values missing 0; journal rows missing 0; backlog delivered in 2461 ms (site broker restart), 2300 ms (DMZ broker restart)
+[11:01:59] OQ-12 PASS: watchdog values missing 0; journal rows missing 0; edge paused publishing 7.5 s after the cut; 0 of 184619 DCS values held during the cut stored as live (backfill 184258, birth 361); backlog delivered in 29702 ms
+[11:01:59] OQ-13 PASS: watchdog values missing 0; journal rows missing 0; backlog delivered in 3680 ms
+[11:01:59] OQ-06 PASS: watchdog values missing 0; journal rows missing 0; unknown aliases 0; backlog delivered in 16100 ms
+[11:01:59] OQ-07 FAIL: 50 repeated or backward steps; 0 gaps outside edge restarts; out-of-order live values 0; copies dropped by the historian: live 0, backfill 7269, birth 2618
+[11:01:59] OQ-09 PASS: journal rows missing 0; 933 reference values missing, source times 2026-12-24T10:54:46.906+00:00 to 2026-12-24T10:55:15.306+00:00 (allowed 2026-12-24T10:54:44.530Z to 2026-12-24T10:55:46.774Z); watchdog values missing 1470 (edge down 30 s, 50 units)
+[11:02:00] OQ-10 PASS: 5766 reference value changes: 0 missing, 0 different; historian edge lag p50 -4992.5 ms; meter values (edge-stamped, R-12) receive minus source time p50 -4990 ms
+[11:02:01] OQ-11 FAIL: 84564 reference value changes: 546 missing outside edge restarts (1479 in all, dead windows: edge kill (OQ-09) 2026-12-24T10:54:44.530Z to 2026-12-24T10:55:46.774Z; edge restart for the clock test 2026-12-24T10:58:05.563Z to 2026-12-24T10:58:47.657Z), 0 different; 226 stored values the simulator never wrote
+[11:02:01] result FAIL; report docs/validation/runs/20261224T101321Z/report.md

@@ -11,6 +11,8 @@ pub mod sparkplug {
     include!(concat!(env!("OUT_DIR"), "/org.eclipse.tahu.protobuf.rs"));
 }
 
+pub mod security;
+
 use serde::{Deserialize, Serialize};
 
 /// OPC UA quality folded to the three classes a historian keeps (Sparkplug/Ignition integers).

@@ -6,13 +6,18 @@ control system to the historian, and every step is measured.
 
 Part 1 is the data path (`git tag part1`); part 2 adds store-and-forward and measures what
 reaches the historian through an outage; part 3 is a validation package with an automated IQ/OQ
-run.
+run (`git tag part3`); part 4 puts it in zones and conduits (IEC 62443), with TLS, logins and topic
+permissions, a bridge through a DMZ broker, and security tests in the validation run.
 
 ```
-DCS simulator ──OPC UA──┐
-(DeltaV-style batch)    ├─> Rust edge gateway ──MQTT──> HiveMQ CE ──> Rust historian ──> TimescaleDB
-Energy meters ─Modbus───┘    JSON UNS or Sparkplug B
+ control zone         site operations zone                       DMZ               enterprise zone
+ DCS simulator ─OPC UA─┐
+ (DeltaV-style batch)  ├─> Rust edge ─MQTT/TLS─> HiveMQ CE <── Rust bridge ──> HiveMQ CE <── Rust historian ──> TimescaleDB
+ Energy meters ─Modbus─┘   Sparkplug B           (site)                        (DMZ)
 ```
+
+Parts 1 to 3 ran on two flat networks with plain MQTT and also a JSON format; see the part3 tag for
+that stack.
 
 - **DCS simulator** (`sim/`, Python, asyncua): an antibody-drug conjugate (ADC) suite. Each unit is a
   conjugation reactor and a UF/DF skid. The address space borrows the shape of a batch DCS:
@@ -79,16 +84,18 @@ Part 3 added:
 Needs Docker with Compose.
 
 ```sh
-docker compose up -d --build                       # JSON, 1 unit
-FORMAT=sparkplug UNITS=50 docker compose up -d     # Sparkplug B, 50 units
+tools/pki.sh                                       # once: certificates, keys, passwords into pki/ and secrets/ (gitignored)
+UNITS=50 docker compose up -d --build              # the zoned stack, 50 units
 docker compose exec db psql -U postgres -d historian \
   -c "select tag, value, value_text, quality, source_time from samples order by source_time desc limit 20"
-tools/bench.sh                                     # the part 1 measurements
-SCENARIO=cut OUTAGE_S=600 FORMAT=sparkplug UNITS=200 tools/faults.sh   # one part 2 fault run
-tools/part2-matrix.sh a                            # the part 2 runs (steady, a, b, c)
-uv run tools/oq.py                                 # the part 3 qualification run (about 35 minutes)
+uv run tools/oq.py                                 # the qualification run, IQ + security + OQ (about an hour)
 uv run tools/oq.py --quick                         # the same with short phases, not for record
+uv run tools/oq.py --security-only                 # IQ and the security tests only, not for record
+uv run tools/oq.py --security-negative part3       # the security tests against the part 3 stack (negative control)
 ```
+
+The part 1 to 3 tools (`tools/bench.sh`, `tools/faults.sh`, `tools/part2-matrix.sh`) are written
+for the earlier stack: run them from the part3 tag.
 
 The part 2 runs compare against the part 1 edge, built from its tag:
 

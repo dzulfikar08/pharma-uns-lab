@@ -123,10 +123,18 @@ async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt().with_target(false).init();
     let prefix = env("UNS_PREFIX", "labpharma/sg01/adc-suite-1");
     let group = env("SPARKPLUG_GROUP", "labpharma-sg01");
-    let pg_url = env(
+    let mut pg_url = env(
         "PG_URL",
         "host=127.0.0.1 port=5432 user=postgres password=postgres dbname=historian",
     );
+    // The password from a file (part 4: a generated secret), not the environment.
+    if let Ok(f) = std::env::var("PG_PASSWORD_FILE") {
+        let pw = uns::security::secret_file(&f).map_err(|e| anyhow::anyhow!(e))?;
+        pg_url = format!(
+            "{pg_url} password='{}'",
+            pw.replace('\\', "\\\\").replace('\'', "\\'")
+        );
+    }
 
     let (pg, conn) = loop {
         match tokio_postgres::connect(&pg_url, tokio_postgres::NoTls).await {
@@ -158,6 +166,8 @@ async fn main() -> anyhow::Result<()> {
     // Persistent session: while the historian is away the broker queues its QoS 1 messages.
     o.set_clean_session(false);
     o.set_manual_acks(true);
+    let security = uns::security::mqtt_security(&mut o, "").map_err(|e| anyhow::anyhow!(e))?;
+    info!(%security, "mqtt");
     let host_id = env("PRIMARY_HOST_ID", "historian");
     let state_topic = format!("spBv1.0/STATE/{host_id}");
     let state_ts = uns::now_ms();
@@ -220,9 +230,13 @@ async fn main() -> anyhow::Result<()> {
         };
         match ev {
             Event::Incoming(Packet::ConnAck(_)) => {
-                client
-                    .subscribe(json_filter.clone(), QoS::AtLeastOnce)
-                    .await?;
+                // SUBSCRIBE_JSON=0: Sparkplug only (part 4: the DMZ broker lets the historian read
+                // only the Sparkplug group).
+                if env("SUBSCRIBE_JSON", "1") != "0" {
+                    client
+                        .subscribe(json_filter.clone(), QoS::AtLeastOnce)
+                        .await?;
+                }
                 client
                     .subscribe(sp_filter.clone(), QoS::AtLeastOnce)
                     .await?;

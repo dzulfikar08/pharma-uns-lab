@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Written for the Part 1 to 3 stack (two networks, plain MQTT, JSON or Sparkplug). The Part 4 stack has
+# zones, TLS and logins and carries Sparkplug only: run this from the part3 tag (git checkout part3).
 # Part 1 measurements: JSON vs Sparkplug B at several plant sizes.
 #   tools/bench.sh                    # json and sparkplug, 1, 50 and 500 units
 #   FORMATS=json UNITS_LIST="50" tools/bench.sh

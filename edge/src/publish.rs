@@ -87,6 +87,9 @@ fn mqtt(cfg: &Config, id: &str) -> MqttOptions {
     o.set_keep_alive(Duration::from_secs(15));
     o.set_max_packet_size(1 << 20, 1 << 20);
     o.set_inflight(1000);
+    if let Err(e) = uns::security::mqtt_security(&mut o, "") {
+        panic!("mqtt security config: {e}");
+    }
     o
 }
 

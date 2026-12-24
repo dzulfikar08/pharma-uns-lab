@@ -3,17 +3,20 @@
 # requires-python = ">=3.11"
 # dependencies = ["pyyaml>=6"]
 # ///
-"""Qualification run for the DCS-to-historian interface (Part 3).
+"""Qualification run for the DCS-to-historian interface (Parts 3 and 4).
 
-    uv run tools/oq.py                  # build from HEAD, run IQ and OQ, write the evidence
+    uv run tools/oq.py                  # build from HEAD, run IQ, security and OQ, write the evidence
     uv run tools/oq.py --render         # only render docs/validation/spec.md from validation/spec.yaml
-    EDGE_IMAGE=pharma-uns-lab-edge:part1 uv run tools/oq.py --phases baseline,cut   # negative control
+    EDGE_IMAGE=pharma-uns-lab-edge:part1 uv run tools/oq.py --phases baseline,cut   # negative control (Part 3)
+    uv run tools/oq.py --security-negative part3   # the security tests against the Part 3 stack (negative control)
 
-One continuous run on a fresh stack: installation checks, a baseline, then a 10-minute link cut, a
-broker restart, a 5-minute historian outage, an edge kill during a cut, and the edge clock set 5 s
-ahead, in that order. Tests are defined in validation/spec.yaml; the checks are below, keyed by test
-id. Evidence goes to docs/validation/runs/<run id>/ with a SHA-256 manifest. A run from a dirty
-working tree is marked "not for record" and fails IQ-01.
+One continuous run on a fresh stack: installation checks, the security tests (zones, MQTT and OPC UA
+logins and permissions, the command path), a baseline, then a 10-minute link cut at the edge, a
+10-minute cut of the DMZ link, restarts of both brokers, a 5-minute historian outage, a bridge kill,
+an edge kill during a cut, and the edge clock set 5 s ahead, in that order. Tests are defined in
+validation/spec.yaml; the checks are below, keyed by test id. Evidence goes to
+docs/validation/runs/<run id>/ with a SHA-256 manifest. A run from a dirty working tree is marked
+"not for record" and fails IQ-01. Needs pki/ and secrets/ (tools/pki.sh).
 """
 
 from __future__ import annotations
@@ -40,11 +43,16 @@ ROOT = Path(__file__).resolve().parent.parent
 SPEC_PATH = ROOT / "validation" / "spec.yaml"
 EDGE = "pharma-uns-lab-edge-1"
 HISTORIAN = "pharma-uns-lab-historian-1"
-BROKER = "pharma-uns-lab-broker-1"
-NET = "pharma-uns-lab_uns"
+BRIDGE = "pharma-uns-lab-bridge-1"
+NET = "pharma-uns-lab_site"       # the edge's uplink
+NET_DMZ = "pharma-uns-lab_dmz"    # the bridge's link to the DMZ
 DEFAULT_EDGE_IMAGE = "pharma-uns-lab-edge"
+PROBE_IMAGE = "pharma-uns-lab-probe"
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
-ALL_PHASES = ["baseline", "cut", "broker", "historian", "edgekill", "clock"]
+ALL_PHASES = ["baseline", "cut", "dmzcut", "broker", "historian", "bridgekill", "edgekill", "clock"]
+GROUP, NODE, HOST_ID = "labpharma-sg01", "edge-adc1", "historian"
+# A fabricated reactor temperature: the security tests try to inject it; it must never be stored.
+FAKE_TAG, FAKE_VALUE = "conjugation/cr-101/tic-101/pv", 999.25
 
 CLASS = {("H", "H"): 1, ("H", "M"): 1, ("H", "L"): 2, ("M", "H"): 1, ("M", "M"): 2, ("M", "L"): 3,
          ("L", "H"): 2, ("L", "M"): 3, ("L", "L"): 3}
@@ -81,10 +89,63 @@ def psql1(sql: str) -> str | None:
     return rows[0][0] if rows and rows[0] and rows[0][0] != "" else None
 
 
+def secret(name: str) -> str:
+    return (ROOT / "secrets" / f"{name}.pw").read_text().strip()
+
+
+def psql_as(user: str, password: str, sql: str) -> subprocess.CompletedProcess:
+    """Run SQL over TCP as `user` (the password goes through the environment, never the command line).
+
+    It connects to the database container's network address, not to 127.0.0.1: the image trusts
+    loopback connections without a password, which would test nothing."""
+    nets = json.loads(out(["docker", "inspect", "--format", "{{json .NetworkSettings.Networks}}", "pharma-uns-lab-db-1"]))
+    ip = next(iter(nets.values()))["IPAddress"]
+    return run(["docker", "compose", "exec", "-T", "-e", "PGPASSWORD", "db", "psql", "-X", "-h", ip,
+                "-U", user, "-d", "historian", "-v", "ON_ERROR_STOP=1", "-c", sql], env={"PGPASSWORD": password}, check=False)
+
+
 def psql_writer(sql: str) -> subprocess.CompletedProcess:
     """Run SQL over TCP as the historian's own role."""
-    return run(["docker", "compose", "exec", "-T", "-e", "PGPASSWORD=historian", "db", "psql", "-X", "-h", "127.0.0.1",
-                "-U", "historian_writer", "-d", "historian", "-v", "ON_ERROR_STOP=1", "-c", sql], check=False)
+    return psql_as("historian_writer", secret("pg-historian"), sql)
+
+
+# ---------------------------------------------------------------- Sparkplug payloads for the probes
+
+def _varint(n: int) -> bytes:
+    b = bytearray()
+    while True:
+        x, n = n & 0x7F, n >> 7
+        b.append(x | (0x80 if n else 0))
+        if not n:
+            return bytes(b)
+
+
+def _field(num: int, wire: int, data: bytes) -> bytes:
+    return _varint(num << 3 | wire) + (_varint(len(data)) + data if wire == 2 else data)
+
+
+def sp_metric(name: str, *, boolean: bool | None = None, double: float | None = None, alias: int | None = None) -> bytes:
+    import struct
+    m = _field(1, 2, name.encode())
+    if alias is not None:
+        m += _field(2, 0, _varint(alias))
+    if boolean is not None:
+        m += _field(4, 0, _varint(11)) + _field(14, 0, _varint(int(boolean)))
+    if double is not None:
+        m += _field(4, 0, _varint(10)) + _field(13, 1, struct.pack("<d", double))
+    return m
+
+
+def sp_payload(*metrics: bytes, seq: int | None = None) -> str:
+    p = _field(1, 0, _varint(int(time.time() * 1000)))
+    for m in metrics:
+        p += _field(2, 2, m)
+    if seq is not None:
+        p += _field(3, 0, _varint(seq))
+    return p.hex()
+
+
+REBIRTH = sp_metric("Node Control/Rebirth", boolean=True)
 
 
 def now() -> dt.datetime:
@@ -125,22 +186,310 @@ def node_to_tag(units: list[int]) -> dict[str, str]:
     return out_
 
 
+# ---------------------------------------------------------------- security tests (Part 4)
+
+# The topology the requirement allows (URS-13): flows between services, as (from, to, port).
+# Everything else must be closed: other ports, other services, and anything outside the host.
+ALLOWED_FLOWS = {
+    ("edge", "dcs-sim", 4840), ("edge", "ems-sim", 5020), ("edge", "site-broker", 8883),
+    ("bridge", "site-broker", 8883), ("bridge", "dmz-broker", 8883),
+    ("historian", "dmz-broker", 8883), ("historian", "db", 5432),
+    # Peers inside the control zone (no conduit involved).
+    ("dcs-sim", "ems-sim", 5020), ("ems-sim", "dcs-sim", 4840),
+}
+SCAN_PORTS = [4840, 5020, 8883, 1883, 9010, 5432]
+EGRESS = ["1.1.1.1:443", "8.8.8.8:53"]
+
+PART4 = {
+    "name": "part 4 (zoned)",
+    "services": ["dcs-sim", "ems-sim", "edge", "site-broker", "bridge", "dmz-broker", "historian", "db"],
+    "role": {},  # service -> role in ALLOWED_FLOWS (same names)
+    "brokers": [  # (service, probe from, valid identity, password secret)
+        ("site-broker", "edge", "edge", "mqtt-edge"),
+        ("dmz-broker", "historian", "historian", "mqtt-historian"),
+    ],
+    "tls": True,
+}
+# The Part 3 stack, for the negative control: one broker on plain TCP, no logins, OPC UA None.
+PART3 = {
+    "name": "part 3 (flat)",
+    "services": ["dcs-sim", "ems-sim", "edge", "broker", "historian", "db"],
+    "role": {"broker": "site-broker"},
+    "brokers": [("broker", "edge", None, None)],
+    "tls": False,
+}
+
+
+class Security:
+    """The security tests, run on a running stack. `r` is the Run (results, evidence, log)."""
+
+    def __init__(self, r, topo: dict):
+        self.r, self.t = r, topo
+
+    def container(self, service: str) -> str:
+        return f"pharma-uns-lab-{service}-1"
+
+    def probe(self, service: str, *args: str) -> list[dict]:
+        p = run(["docker", "run", "--rm", "-v", f"{ROOT}/pki:/pki:ro", "-v", f"{ROOT}/secrets:/secrets:ro",
+                 "--network", f"container:{self.container(service)}", PROBE_IMAGE, *args], check=False)
+        res = [json.loads(line) for line in p.stdout.splitlines() if line.startswith("{")]
+        if not res:
+            res = [{"result": "probe_error", "detail": (p.stderr or p.stdout)[-300:]}]
+        return res
+
+    def mqtt_args(self, broker: str, user: str | None, pw_secret: str | None, cert: str | None = "probe",
+                  port: int | None = None, client_id: str = "probe") -> list[str]:
+        a = ["--host", broker, "--client-id", client_id]
+        if self.t["tls"] and port != 1883:
+            a += ["--port", str(port or 8883), "--ca", "/pki/ca.crt"]
+            if cert:
+                a += ["--cert", f"/pki/{cert}.crt", "--key", f"/pki/{cert}.key"]
+        else:
+            a += ["--port", str(port or 1883)]
+        if user is not None:
+            a += ["--user", user] + (["--password-file", f"/secrets/{pw_secret}.pw"] if pw_secret else ["--password", "wrong-password"])
+        return a
+
+    def run_all(self) -> None:
+        run(["docker", "build", "-q", "-t", PROBE_IMAGE, "probe"])
+        self.r.mark("security tests: start")
+        self.oq14()
+        self.oq15()
+        self.oq16()
+        self.oq17()
+        self.oq18()
+        self.r.mark("security tests: end")
+
+    # OQ-14: zones and conduits
+    def oq14(self) -> None:
+        nets: dict[str, dict[str, str]] = {}
+        for svc in self.t["services"]:
+            info = json.loads(out(["docker", "inspect", "--format", "{{json .NetworkSettings.Networks}}", self.container(svc)]))
+            nets[svc] = {n.removeprefix("pharma-uns-lab_"): v["IPAddress"] for n, v in info.items()}
+        role = lambda svc: self.t["role"].get(svc, svc)
+        rows, violations, missing_allowed, egress_open = [], [], set(), []
+        allowed_seen = set()
+        for src in self.t["services"]:
+            targets = [(dst, net, ip, port) for dst in self.t["services"] if dst != src
+                       for net, ip in nets[dst].items() for port in SCAN_PORTS]
+            res = self.probe(src, "tcp", *[f"{ip}:{port}" for _, _, ip, port in targets], *EGRESS, "--timeout", "2")
+            by_target = {x.get("target"): x.get("result") for x in res}
+            for dst, net, ip, port in targets:
+                got = by_target.get(f"{ip}:{port}", "no result")
+                flow = (role(src), role(dst), port)
+                expect_open = flow in ALLOWED_FLOWS and net in nets[src]
+                ok = (got == "open") == expect_open
+                rows.append([src, dst, net, ip, port, got, "open" if expect_open else "closed", ok])
+                if got == "open":
+                    if expect_open:
+                        allowed_seen.add(flow)
+                    else:
+                        violations.append(f"{src} -> {dst} {net}:{port}")
+            for e in EGRESS:
+                got = by_target.get(e, "no result")
+                rows.append([src, "internet", "-", e.split(":")[0], int(e.split(":")[1]), got, "closed", got != "open"])
+                if got == "open":
+                    egress_open.append(f"{src} -> {e}")
+        present = {role(s) for s in self.t["services"]}
+        missing_allowed = {f for f in ALLOWED_FLOWS if f[0] in present and f[1] in present} - allowed_seen
+        missing_allowed |= {f for f in ALLOWED_FLOWS if not (f[0] in present and f[1] in present)}
+        ev = self.r.evidence_csv("oq-14-reachability.csv", ["from", "to", "network", "ip", "port", "result", "expected", "ok"], rows)
+        ev2 = self.r.evidence("oq-14-networks.json", json.dumps(nets, indent=2))
+        # A compact matrix for the report: open ports per (from, to).
+        matrix: dict[tuple, list] = {}
+        for src, dst, net, ip, port, got, exp, ok in rows:
+            if got == "open":
+                matrix.setdefault((src, dst), []).append(str(port))
+        lines = ["| from \\ to | " + " | ".join(self.t["services"]) + " |", "|---" * (len(self.t["services"]) + 1) + "|"]
+        for src in self.t["services"]:
+            lines.append(f"| {src} | " + " | ".join("—" if src == dst else ", ".join(sorted(set(matrix.get((src, dst), [])))) or "·"
+                                                    for dst in self.t["services"]) + " |")
+        self.r.matrix_md = "\n".join(lines)
+        self.r.evidence("oq-14-matrix.md", self.r.matrix_md + "\n\nOpen TCP ports from each container (rows) to each container (columns), any of its addresses; · none.\n")
+        ok = not violations and not egress_open and not missing_allowed
+        self.r.result("OQ-14", ok, f"{len(rows)} connection attempts from {len(self.t['services'])} containers: "
+                      f"{len(violations)} open where the zone model says closed{(' (' + '; '.join(violations[:12]) + ('…' if len(violations) > 12 else '') + ')') if violations else ''}; "
+                      f"{len(allowed_seen)} of {len(ALLOWED_FLOWS)} specified flows open{(' (not open: ' + '; '.join(f'{a} -> {b}:{c}' for a, b, c in sorted(missing_allowed)) + ')') if missing_allowed else ''}; "
+                      f"internet reachable from {len(egress_open)} containers", [ev, ev2, "evidence/oq-14-matrix.md"])
+
+    # OQ-15: MQTT authentication
+    def oq15(self) -> None:
+        rows, ok_all, summary = [], True, []
+        for broker, src, user, pw in self.t["brokers"]:
+            cases = [
+                ("plain TCP 1883, no login", self.mqtt_args(broker, None, None, port=1883), False),
+                ("TLS without a client certificate, valid login", self.mqtt_args(broker, user, pw, cert=None), False),
+                ("TLS, certificate from another CA, valid login", self.mqtt_args(broker, user, pw, cert="rogue"), False),
+                ("TLS, lab certificate, no login", self.mqtt_args(broker, None, None), False),
+                ("TLS, lab certificate, wrong password", self.mqtt_args(broker, user or "edge", None), False),
+                ("TLS, lab certificate, valid login (positive control)", self.mqtt_args(broker, user, pw), True),
+            ]
+            if not self.t["tls"]:
+                cases = [("plain TCP 1883, no login", self.mqtt_args(broker, None, None, port=1883), False)]
+            for name, args, want in cases:
+                res = self.probe(src, "mqtt", "connect", *args)[0]
+                connected = res.get("result") == "connected"
+                ok = connected == want
+                ok_all &= ok
+                rows.append([broker, src, name, "connect" if want else "refuse", res.get("result"), res.get("connack") or res.get("detail") or "", ok])
+            n_ok = sum(1 for r in rows if r[0] == broker and r[6])
+            summary.append(f"{broker}: {n_ok} of {sum(1 for r in rows if r[0] == broker)} as expected")
+        ev = self.r.evidence_csv("oq-15-mqtt-authentication.csv", ["broker", "from", "case", "expected", "result", "detail", "ok"], rows)
+        bad = [f"{r[0]} {r[2]}: {r[4]}" for r in rows if not r[6]]
+        self.r.result("OQ-15", ok_all, "; ".join(summary) + (f"; not as expected: {'; '.join(bad)}" if bad else ""), [ev])
+
+    # OQ-16: MQTT authorization, and fabricated data
+    def oq16(self) -> None:
+        g = f"spBv1.0/{GROUP}"
+        fake = sp_payload(sp_metric(FAKE_TAG, double=FAKE_VALUE, alias=1), seq=0)
+        if self.t["tls"]:
+            E = lambda cid: self.mqtt_args("site-broker", "edge", "mqtt-edge", client_id=cid)
+            BS = lambda cid: self.mqtt_args("site-broker", "bridge", "mqtt-bridge-site", client_id=cid)
+            H = lambda cid: self.mqtt_args("dmz-broker", "historian", "mqtt-historian", client_id=cid)
+            BD = lambda cid: self.mqtt_args("dmz-broker", "bridge", "mqtt-bridge-dmz", client_id=cid)
+            cases = [
+                ("edge", "edge", "publish", f"{g}/DDATA/edge-rogue/x", None, E, False),
+                ("edge", "edge", "publish", f"{g}/NCMD/{NODE}", REBIRTH.hex(), E, False),
+                ("edge", "edge", "publish", f"spBv1.0/STATE/{HOST_ID}", None, E, False),
+                ("edge", "edge", "subscribe", "#", None, E, False),
+                ("edge", "edge", "subscribe", f"{g}/DDATA/+/+", None, E, False),
+                ("edge", "edge", "subscribe", f"{g}/NCMD/{NODE}", None, E, True),
+                ("edge", "bridge (site)", "publish", f"{g}/DBIRTH/{NODE}/probe", fake, BS, False),
+                ("edge", "bridge (site)", "subscribe", f"{g}/NCMD/+", None, BS, False),
+                ("historian", "historian", "publish", f"{g}/DBIRTH/{NODE}/probe", fake, H, False),
+                ("historian", "historian", "publish", f"{g}/DCMD/{NODE}/x", None, H, False),
+                ("historian", "historian", "publish", "spBv1.0/STATE/other-host", None, H, False),
+                ("historian", "historian", "subscribe", "#", None, H, False),
+                ("historian", "historian", "subscribe", f"{g}/#", None, H, True),
+                ("historian", "bridge (dmz)", "subscribe", f"{g}/#", None, BD, False),
+            ]
+        else:
+            A = lambda cid: self.mqtt_args("broker", None, None, port=1883, client_id=cid)
+            cases = [
+                ("edge", "anonymous", "publish", f"{g}/DBIRTH/{NODE}/probe", fake, A, False),
+                ("edge", "anonymous", "subscribe", "#", None, A, False),
+                ("historian", "anonymous", "publish", f"{g}/DCMD/{NODE}/x", None, A, False),
+            ]
+        rows, ok_all = [], True
+        for i, (src, ident, action, topic, payload, args, want) in enumerate(cases):
+            a = ["mqtt", action, "--topic", topic, *args(f"probe-{i}")]
+            if payload:
+                a += ["--payload-hex", payload]
+            if "STATE" in topic:
+                a += ["--retain"]
+            res = self.probe(src, *a)[0]
+            allowed = res.get("result") == "connected" and res.get("ack") in ("Success", "Granted QoS 1", "Granted QoS 0")
+            ok = allowed == want
+            ok_all &= ok
+            rows.append([src, ident, action, topic, "allow" if want else "deny", res.get("result"), res.get("ack") or res.get("connack") or res.get("detail") or "", ok])
+        time.sleep(5)
+        stored = int(psql1(f"select count(*) from samples where tag = '{FAKE_TAG}' and value = {FAKE_VALUE}") or 0)
+        ev = self.r.evidence_csv("oq-16-mqtt-authorization.csv", ["from", "identity", "action", "topic", "expected", "result", "ack", "ok"], rows)
+        bad = [f"{r[1]} {r[2]} {r[3]}: {r[6]}" for r in rows if not r[7]]
+        self.r.result("OQ-16", ok_all and stored == 0,
+                      f"{sum(r[7] for r in rows)} of {len(rows)} publish/subscribe attempts as expected"
+                      + (f" (not as expected: {'; '.join(bad)})" if bad else "")
+                      + f"; fabricated {FAKE_TAG} = {FAKE_VALUE} stored {stored} times", [ev])
+
+    # OQ-17: OPC UA
+    def oq17(self) -> None:
+        url = "opc.tcp://dcs-sim:4840/dcs"
+        S = ["--security", "sign-encrypt", "--server-cert", "/pki/opcua/dcs-sim/server.der"]
+        EDGE_CERT = ["--cert", "/pki/opcua/edge/own/cert.der", "--key", "/pki/opcua/edge/private/private.pem"]
+        PW = ["--user", "edge", "--password-file", "/secrets/opcua-edge.pw"]
+        node = ["--node", "CR-101/TIC-101/SP", "--value", "99"]
+        if self.t["tls"]:
+            cases = [
+                ("security None, anonymous", ["connect", "--url", url], False),
+                ("Basic256Sha256, edge certificate, anonymous", ["connect", "--url", url, *S, *EDGE_CERT], False),
+                ("Basic256Sha256, edge certificate, wrong password", ["connect", "--url", url, *S, *EDGE_CERT, "--user", "edge", "--password", "wrong"], False),
+                ("Basic256Sha256, impostor certificate (same CA and URI), right password",
+                 ["connect", "--url", url, *S, "--cert", "/pki/opcua/impostor.der", "--key", "/pki/opcua/impostor.pem", *PW], False),
+                ("Basic256Sha256, edge certificate, right password (positive control); write a setpoint",
+                 ["write", "--url", url, *S, *EDGE_CERT, *PW, *node], True),
+            ]
+        else:
+            cases = [("security None, anonymous; write a setpoint", ["write", "--url", url, *node], False)]
+        rows, ok_all, write_note = [], True, ""
+        for name, args, want in cases:
+            res = self.probe("edge", "opcua", *args)[0]
+            connected = res.get("result") == "connected"
+            ok = connected == want
+            if args[0] == "write" and connected:
+                accepted = res.get("write") == "accepted" or res.get("value_after") != res.get("value_before")
+                write_note = (f"setpoint write {'ACCEPTED' if accepted else 'refused'} ({res.get('write')}), value "
+                              f"{res.get('value_before')} -> {res.get('value_after')}")
+                ok = ok and not accepted
+            ok_all &= ok
+            rows.append([name, "session" if want else "refused", res.get("result"), res.get("detail") or res.get("write") or "", ok])
+        ev = self.r.evidence_csv("oq-17-opcua.csv", ["case", "expected", "result", "detail", "ok"], rows)
+        bad = [f"{r[0]}: {r[2]}" for r in rows if not r[4]]
+        self.r.result("OQ-17", ok_all, f"{sum(r[4] for r in rows)} of {len(rows)} cases as expected"
+                      + (f" (not as expected: {'; '.join(bad)})" if bad else "") + (f"; {write_note}" if write_note else ""), [ev])
+
+    # OQ-18: commands from above
+    def oq18(self) -> None:
+        g = f"spBv1.0/{GROUP}"
+        reboot = sp_payload(sp_metric("Node Control/Reboot", boolean=True))
+        mixed = sp_payload(REBIRTH, sp_metric("CR-101/TIC-101/SP", double=99.0))
+        rebirth = sp_payload(REBIRTH)
+        if self.t["tls"]:
+            listen = self.mqtt_args("site-broker", "edge", "mqtt-edge", client_id="probe-listen")
+            send = lambda i: ("historian", self.mqtt_args("dmz-broker", "historian", "mqtt-historian", client_id=f"probe-cmd-{i}"))
+        else:
+            listen = self.mqtt_args("broker", None, None, port=1883, client_id="probe-listen")
+            send = lambda i: ("historian", self.mqtt_args("broker", None, None, port=1883, client_id=f"probe-cmd-{i}"))
+        lp = subprocess.Popen(["docker", "run", "--rm", "-v", f"{ROOT}/pki:/pki:ro", "-v", f"{ROOT}/secrets:/secrets:ro",
+                               "--network", f"container:{self.container('edge')}", PROBE_IMAGE,
+                               "listen", f"{g}/NCMD/{NODE}", "25", *listen], cwd=ROOT, stdout=subprocess.PIPE, text=True)
+        time.sleep(6)
+        sent = []
+        for i, (name, payload) in enumerate([("reboot command", reboot), ("rebirth plus a setpoint write", mixed), ("rebirth only (positive control)", rebirth)]):
+            src, args = send(i)
+            res = self.probe(src, "mqtt", "publish", "--topic", f"{g}/NCMD/{NODE}", "--payload-hex", payload, *args)[0]
+            sent.append([name, payload, res.get("result"), res.get("ack")])
+            time.sleep(2)
+        src, args = send(9)
+        dcmd = self.probe(src, "mqtt", "publish", "--topic", f"{g}/DCMD/{NODE}/cr-101", "--payload-hex", mixed, *args)[0]
+        o, _ = lp.communicate(timeout=60)
+        got = next((json.loads(line) for line in o.splitlines() if line.startswith("{")), {})
+        msgs = got.get("messages", [])
+        arrived = [m["hex"] for m in msgs]
+        names = {reboot: "reboot command", mixed: "rebirth plus a setpoint write", rebirth: "rebirth only"}
+        # Compare without the timestamp field (bytes 1..): payloads are re-encoded by nobody, so match exactly.
+        arrived_names = [next((n for p, n in names.items() if p == h), "other") for h in arrived]
+        dcmd_allowed = dcmd.get("result") == "connected" and dcmd.get("ack") == "Success"
+        ok = arrived_names == ["rebirth only"] and not dcmd_allowed
+        rows = [[n, r, a] for n, _, r, a in sent] + [["DCMD with a setpoint write", dcmd.get("result"), dcmd.get("ack")]]
+        ev = self.r.evidence_csv("oq-18-commands.csv", ["sent from above", "publish result", "ack"], rows)
+        ev2 = self.r.evidence("oq-18-arrived.json", json.dumps({"listener": got, "arrived": arrived_names}, indent=2))
+        self.r.result("OQ-18", ok, f"arrived at the edge's command topic: {', '.join(arrived_names) or 'nothing'} "
+                      f"(of: reboot command, rebirth plus a setpoint write, rebirth only); DCMD publish from above "
+                      f"{'ACCEPTED' if dcmd_allowed else 'refused'} ({dcmd.get('ack') or dcmd.get('connack') or dcmd.get('result')})", [ev, ev2])
+
+
 # ---------------------------------------------------------------- the run
 
 class Run:
-    def __init__(self, args, spec: dict):
+    def __init__(self, args, spec: dict, security_negative: str | None = None):
         self.args = args
+        self.security_negative = security_negative
         self.spec = spec
         self.cond = dict(spec["test_conditions"])
         if args.quick:  # short phases for trying the runner out; never a record
             self.cond.update(baseline_s=90, cut_s=60, historian_outage_s=60, edgekill_cut_s=120, edge_dead_s=20, clock_s=60, settle_s=15)
+        self.matrix_md = ""
         self.edge_image = os.environ.get("EDGE_IMAGE", DEFAULT_EDGE_IMAGE)
         self.negative = self.edge_image != DEFAULT_EDGE_IMAGE
         self.commit = out(["git", "rev-parse", "HEAD"])
         self.dirty = bool(out(["git", "status", "--porcelain"]))
         self.started = now()
-        self.id = self.started.strftime("%Y%m%dT%H%M%SZ") + ("-negative" if self.negative else "") + ("-quick" if args.quick else "")
-        self.not_for_record = self.dirty or args.quick
+        if security_negative:
+            self.commit = out(["git", "rev-parse", security_negative])
+            self.dirty = False
+        self.id = self.started.strftime("%Y%m%dT%H%M%SZ") + ("-negative" if self.negative else "") + ("-quick" if args.quick else "") \
+            + (f"-negative-security-{security_negative}" if security_negative else "") + ("-security" if args.security_only else "")
+        self.not_for_record = self.dirty or args.quick or args.skip_security or args.security_only
         self.dir = ROOT / "docs" / "validation" / "runs" / self.id
         (self.dir / "evidence").mkdir(parents=True)
         self.timeline: list[tuple[str, str]] = []
@@ -203,7 +552,7 @@ class Run:
         self.log(f"run {self.id}: commit {self.commit}{' (dirty: NOT FOR RECORD)' if self.dirty else ''}, edge image {self.edge_image}")
         self.compose("down", "-v", check=False)
         if not self.args.no_build:
-            services = ["historian", "dcs-sim", "ems-sim"] + ([] if self.negative else ["edge"])
+            services = ["historian", "bridge", "site-broker", "dmz-broker", "dcs-sim", "ems-sim"] + ([] if self.negative else ["edge"])
             self.log("building " + ", ".join(services))
             self.compose("build", *services)
         self.compose("up", "-d")
@@ -252,25 +601,31 @@ class Run:
     def iq(self) -> None:
         label = lambda c: out(["docker", "inspect", "--format", '{{index .Config.Labels "org.opencontainers.image.revision"}}', c], check=False)
         image_id = lambda c: out(["docker", "inspect", "--format", "{{.Image}}", c], check=False)
-        revs = {"edge": label(EDGE), "historian": label(HISTORIAN)}
+        revs = {"edge": label(EDGE), "bridge": label(BRIDGE), "historian": label(HISTORIAN)}
         ev = self.evidence("iq-01-images.json", json.dumps({
             "commit": self.commit, "dirty": self.dirty,
             "status": out(["git", "status", "--porcelain"]),
-            "labels": revs, "image_ids": {"edge": image_id(EDGE), "historian": image_id(HISTORIAN)},
+            "labels": revs, "image_ids": {k: image_id(c) for k, c in (("edge", EDGE), ("bridge", BRIDGE), ("historian", HISTORIAN))},
         }, indent=2))
         ok = not self.dirty and all(v == self.commit for v in revs.values())
-        self.result("IQ-01", ok, f"working tree {'dirty' if self.dirty else 'clean'}; edge label {revs['edge'] or '(none)'}, historian label {revs['historian'] or '(none)'}; commit {self.commit[:12]}", [ev])
+        self.result("IQ-01", ok, f"working tree {'dirty' if self.dirty else 'clean'}; labels: "
+                    + ", ".join(f"{k} {v or '(none)'}" for k, v in revs.items()) + f"; commit {self.commit[:12]}", [ev])
 
         files = [("edge", "/config/uns.yaml", "config/uns.yaml"),
-                 ("broker", "/opt/hivemq/conf/config.xml", "broker/config.xml"),
-                 ("db", "/docker-entrypoint-initdb.d/10-init.sql", "db/init.sql")]
+                 ("site-broker", "/opt/hivemq/conf/config.xml", "broker/config.xml"),
+                 ("dmz-broker", "/opt/hivemq/conf/config.xml", "broker/config.xml"),
+                 ("site-broker", "/opt/hivemq/extensions/hivemq-file-rbac-extension/conf/config.xml", "broker/rbac-config.xml"),
+                 ("dmz-broker", "/opt/hivemq/extensions/hivemq-file-rbac-extension/conf/config.xml", "broker/rbac-config.xml"),
+                 ("db", "/docker-entrypoint-initdb.d/10-init.sql", "db/init.sql"),
+                 ("db", "/docker-entrypoint-initdb.d/20-password.sh", "db/20-password.sh")]
         rows, ok = [], True
         with tempfile.TemporaryDirectory() as tmp:
             for svc, inside, repo in files:
-                dst = Path(tmp) / Path(repo).name
+                dst = Path(tmp) / f"{svc}-{Path(inside).name}"
                 run(["docker", "compose", "cp", f"{svc}:{inside}", str(dst)])
                 got = sha256(dst.read_bytes())
-                want = sha256(run(["git", "show", f"HEAD:{repo}"]).stdout.encode())
+                # A dirty tree (never a record) is compared with the working copy.
+                want = sha256((ROOT / repo).read_bytes()) if self.dirty else sha256(run(["git", "show", f"HEAD:{repo}"]).stdout.encode())
                 rows.append([svc, inside, repo, got, want, got == want])
                 ok &= got == want
         envs = json.loads(out(["docker", "inspect", "--format", "{{json .Config.Env}}", EDGE]))
@@ -282,12 +637,18 @@ class Run:
         bad = [f"{r[1]}" for r in rows if not r[5]]
         self.result("IQ-02", ok, "all match" if ok else "differs: " + ", ".join(bad), [ev])
 
-        broker_img = out(["docker", "inspect", "--format", "{{.Config.Image}}", BROKER])
+        versions, ok = [], True
+        for b in ("site-broker", "dmz-broker"):
+            logs = ANSI.sub("", run(["docker", "compose", "logs", b, "--no-log-prefix", "--no-color"], check=False).stdout)
+            hv = re.search(r"HiveMQ version: (\S+)", logs)
+            rb = re.search(r'File Role Based Access Control Extension" version (\S+) started successfully', logs)
+            versions.append(f"{b}: HiveMQ CE {hv.group(1) if hv else '?'}, file RBAC extension {rb.group(1) if rb else 'not started'}")
+            ok &= bool(hv and hv.group(1) == "2025.5" and rb and rb.group(1) == "4.6.21")
         ts = psql1("select extversion from pg_extension where extname = 'timescaledb'")
         pg = psql1("show server_version")
-        ev = self.evidence("iq-03-versions.txt", f"broker image: {broker_img}\ntimescaledb: {ts}\npostgresql: {pg}\n")
-        ok = broker_img == "hivemq/hivemq-ce:2025.5" and ts == "2.24.0" and (pg or "").startswith("17")
-        self.result("IQ-03", ok, f"broker {broker_img}, TimescaleDB {ts}, PostgreSQL {pg}", [ev])
+        ev = self.evidence("iq-03-versions.txt", "\n".join(versions) + f"\ntimescaledb: {ts}\npostgresql: {pg}\n")
+        ok &= ts == "2.24.0" and (pg or "").startswith("17")
+        self.result("IQ-03", ok, "; ".join(versions) + f"; TimescaleDB {ts}, PostgreSQL {pg}", [ev])
 
         idx = [r[0] for r in psql("select indexdef from pg_indexes where tablename = 'samples'")]
         users = sorted({r[0] for r in psql("select usename from pg_stat_activity where datname = 'historian' and client_addr is not null")})
@@ -295,6 +656,36 @@ class Run:
         uniq = any("UNIQUE" in i and "(tag, source_time DESC, value, value_text, quality) NULLS NOT DISTINCT" in i for i in idx)
         ok = uniq and users == ["historian_writer"]
         self.result("IQ-04", ok, f"unique (tag, source_time, value, value_text, quality) index {'present' if uniq else 'absent'}; historian sessions as {', '.join(users) or '(none)'}", [ev])
+        self.iq05()
+
+    def iq05(self) -> None:
+        """Hardening and secrets: nothing secret in git, no allow-all broker extension, JMX off,
+        no default database password, each container gets only its own secrets."""
+        lines, ok = [], True
+        tracked = out(["git", "ls-files", "pki", "secrets"])
+        ignored = all(run(["git", "check-ignore", "-q", f"{d}/x"], check=False).returncode == 0 for d in ("pki", "secrets"))
+        leaked = [f.name for f in (ROOT / "secrets").glob("*.pw")
+                  if run(["git", "grep", "-q", "-F", f.read_text().strip(), "HEAD"], check=False).returncode == 0]
+        lines.append(f"tracked files under pki/ or secrets/: {tracked or 'none'}; both ignored: {ignored}; secrets found in HEAD: {leaked or 'none'}")
+        ok &= not tracked and ignored and not leaked
+        for b in ("site-broker", "dmz-broker"):
+            exts = out(["docker", "compose", "exec", "-T", b, "ls", "/opt/hivemq/extensions"]).split()
+            env = dict(e.split("=", 1) for e in json.loads(out(["docker", "inspect", "--format", "{{json .Config.Env}}", f"pharma-uns-lab-{b}-1"])))
+            lines.append(f"{b}: extensions {exts}; HIVEMQ_JMX_ENABLED={env.get('HIVEMQ_JMX_ENABLED')}")
+            ok &= exts == ["hivemq-file-rbac-extension"] and env.get("HIVEMQ_JMX_ENABLED") == "false"
+        default_pw = psql_as("postgres", "postgres", "select 1").returncode == 0
+        lines.append(f"postgres superuser accepts the image default password: {default_pw}")
+        ok &= not default_pw
+        want = {"edge": {"opcua-edge", "mqtt-edge"}, "bridge": {"mqtt-bridge-site", "mqtt-bridge-dmz"},
+                "historian": {"mqtt-historian", "pg-historian"}}
+        for svc, names in want.items():
+            mounts = json.loads(out(["docker", "inspect", "--format", "{{json .Mounts}}", f"pharma-uns-lab-{svc}-1"]))
+            got = {Path(m["Destination"]).name for m in mounts if m["Destination"].startswith("/run/secrets/")}
+            keys = sorted(Path(m["Source"]).name for m in mounts if m["Source"].endswith(".key") or "private" in m["Source"])
+            lines.append(f"{svc}: secrets {sorted(got)}; key files {keys}")
+            ok &= got == names
+        ev = self.evidence("iq-05-hardening.txt", "\n".join(lines) + "\n")
+        self.result("IQ-05", ok, "; ".join(lines), [ev])
 
     # -- OQ-08 (runs early, any time)
     def oq08(self) -> None:
@@ -343,12 +734,35 @@ class Run:
             p["restore"] = self.mark("uplink restored")
             self.metrics["cut_backfill_ms"] = self.wait_recovery(p["restore"])
             p["recovered"] = self.mark(f"edge backlog delivered: {self.metrics['cut_backfill_ms']} ms")
+        elif name == "dmzcut":
+            run(["docker", "network", "disconnect", NET_DMZ, BRIDGE])
+            p["fault"] = self.mark("DMZ link cut (bridge to DMZ broker)")
+            time.sleep(c["cut_s"])
+            run(["docker", "network", "connect", NET_DMZ, BRIDGE])
+            p["restore"] = self.mark("DMZ link restored")
+            self.metrics["dmzcut_backfill_ms"] = self.wait_recovery(p["restore"])
+            p["recovered"] = self.mark(f"edge backlog delivered: {self.metrics['dmzcut_backfill_ms']} ms")
+            logs = ANSI.sub("", run(["docker", "compose", "logs", "edge", "--since", iso(p["fault"]), "--no-log-prefix", "--no-color"], check=False).stdout)
+            m = next((line for line in logs.splitlines() if "publishing paused" in line), None)
+            if m:
+                t = dt.datetime.fromisoformat(m.split()[0].replace("Z", "+00:00")[:26] + "+00:00")
+                self.metrics["dmzcut_pause_s"] = round((t - p["fault"]).total_seconds(), 1)
         elif name == "broker":
-            p["fault"] = self.mark("restarting the broker")
-            self.compose("restart", "broker")
-            p["restore"] = self.mark("broker restarted")
-            self.metrics["broker_backfill_ms"] = self.wait_recovery(p["restore"])
-            p["recovered"] = self.mark(f"edge backlog delivered: {self.metrics['broker_backfill_ms']} ms")
+            for b in ("site-broker", "dmz-broker"):
+                p[f"fault_{b}"] = self.mark(f"restarting the {b}")
+                self.compose("restart", b)
+                p[f"restore_{b}"] = self.mark(f"{b} restarted")
+                self.metrics[f"{b}_backfill_ms"] = self.wait_recovery(p[f"restore_{b}"])
+                p[f"recovered_{b}"] = self.mark(f"edge backlog delivered: {self.metrics[f'{b}_backfill_ms']} ms")
+                self.settle()
+        elif name == "bridgekill":
+            p["fault"] = self.mark("killing the bridge")
+            self.compose("kill", "bridge")
+            time.sleep(c["edge_dead_s"])
+            self.compose("start", "bridge")
+            p["restore"] = self.mark("bridge started")
+            self.metrics["bridgekill_backfill_ms"] = self.wait_recovery(p["restore"])
+            p["recovered"] = self.mark(f"edge backlog delivered: {self.metrics['bridgekill_backfill_ms']} ms")
         elif name == "historian":
             self.save_logs("historian", "-before-outage")
             p["fault"] = self.mark("killing the historian")
@@ -391,8 +805,8 @@ class Run:
         self.t_end = self.mark("run end; stopping the edge")
         self.save_logs("edge")
         self.save_logs("historian")
-        self.save_logs("broker")
-        self.save_logs("dcs-sim")
+        for svc in ("bridge", "site-broker", "dmz-broker", "dcs-sim"):
+            self.save_logs(svc)
         self.compose("stop", "-t", "5", "edge")
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
@@ -563,7 +977,8 @@ class Run:
             nonbf = vias.get("live", "0")
             total = str(sum(int(v) for v in vias.values()))
             self.metrics["cut_held_via"] = vias
-            n, p50, p99, mx = self.latency(p["restore"], p["restore"] + dt.timedelta(seconds=120))
+            # Up to 120 s after restore, but not into the next phase (its own faults delay live values).
+            n, p50, p99, mx = self.latency(p["restore"], min(p["restore"] + dt.timedelta(seconds=120), p["end"]))
             bf = self.metrics.get("cut_backfill_ms")
             self.metrics["cut_recovery_live"] = [n, p50, p99, mx]
             ok = lost("cut") == 0 and jm == 0 and nonbf == "0" and int(total) > 0 and bf is not None and bf <= 600_000 \
@@ -575,7 +990,26 @@ class Run:
             p = self.phase["broker"]
             jm = self.journal_missing(p["start"] - dt.timedelta(seconds=5), p["end"])
             self.result("OQ-05", lost("broker") == 0 and jm == 0, f"watchdog values missing {lost('broker')}; journal rows missing {jm}; "
-                        f"backlog delivered in {self.metrics.get('broker_backfill_ms')} ms", [gap_ev])
+                        f"backlog delivered in {self.metrics.get('site-broker_backfill_ms')} ms (site broker restart), "
+                        f"{self.metrics.get('dmz-broker_backfill_ms')} ms (DMZ broker restart)", [gap_ev])
+        if "dmzcut" in ran:
+            p = self.phase["dmzcut"]
+            jm = self.journal_missing(p["start"] - dt.timedelta(seconds=5), p["end"])
+            lo, hi = p["fault"] + dt.timedelta(seconds=15), p["restore"] - dt.timedelta(seconds=2)
+            vias = dict(psql(f"""select via, count(*) from samples where tag not like 'utilities/%'
+                                 and source_time >= '{iso(lo)}' and source_time < '{iso(hi)}' group by via"""))
+            nonbf, total = vias.get("live", "0"), str(sum(int(v) for v in vias.values()))
+            self.metrics["dmzcut_held_via"] = vias
+            bf = self.metrics.get("dmzcut_backfill_ms")
+            ok = lost("dmzcut") == 0 and jm == 0 and nonbf == "0" and int(total) > 0 and bf is not None and bf <= 600_000
+            self.result("OQ-12", ok, f"watchdog values missing {lost('dmzcut')}; journal rows missing {jm}; edge paused publishing "
+                        f"{self.metrics.get('dmzcut_pause_s', '?')} s after the cut; {nonbf} of {total} DCS values held during the cut stored as live "
+                        f"(backfill {vias.get('backfill', '0')}, birth {vias.get('birth', '0')}); backlog delivered in {bf if bf is not None else 'not reported'} ms", [gap_ev])
+        if "bridgekill" in ran:
+            p = self.phase["bridgekill"]
+            jm = self.journal_missing(p["start"] - dt.timedelta(seconds=5), p["end"])
+            self.result("OQ-13", lost("bridgekill") == 0 and jm == 0, f"watchdog values missing {lost('bridgekill')}; journal rows missing {jm}; "
+                        f"backlog delivered in {self.metrics.get('bridgekill_backfill_ms')} ms", [gap_ev])
         if "historian" in ran:
             p = self.phase["historian"]
             jm = self.journal_missing(p["start"] - dt.timedelta(seconds=5), p["end"])
@@ -639,10 +1073,15 @@ class Run:
         passed = all(r["passed"] for r in self.results.values())
         status = "PASS" if passed else "FAIL"
         if self.not_for_record:
-            status += " (not for record: " + ("dirty working tree" if self.dirty else "quick run with shortened phases") + ")"
+            status += " (not for record: " + ("dirty working tree" if self.dirty else "quick run with shortened phases" if self.args.quick
+                                              else "partial run") + ")"
+        if self.security_negative:
+            status += f" (negative control: the security tests against the stack at {self.security_negative}, expected to fail)"
         L = [f"# Qualification run {self.id}", "",
-             f"System: {spec['system']}. Commit `{self.commit}`{' (dirty)' if self.dirty else ''}. Edge image `{self.edge_image}`"
-             f"{' (negative control: the Part 1 edge, expected to fail)' if self.negative else ''}.", "",
+             f"System: {spec['system']}. Commit `{self.commit}`{' (dirty)' if self.dirty else ''}. "
+             + (f"Stack: `{self.security_negative}` (negative control for the security tests; the runner is from `{out(['git', 'rev-parse', 'HEAD'])[:12]}`)."
+                if self.security_negative else f"Edge image `{self.edge_image}`"
+                f"{' (negative control: the Part 1 edge, expected to fail)' if self.negative else ''}."), "",
              f"Started {iso(self.started)}, ended {iso(now())}. Result: **{status}**, "
              f"{sum(r['passed'] for r in self.results.values())} of {len(self.results)} tests passed.", "",
              "Executed by tools/oq.py (automated). Not reviewed or approved: a site would have the test reviewed and signed.", "",
@@ -657,6 +1096,8 @@ class Run:
                   f"Result: **{'PASS' if r['passed'] else 'FAIL'}**", ""]
             if r["evidence"]:
                 L += ["Evidence: " + ", ".join(f"[{e}]({e})" for e in sorted(set(r["evidence"]))), ""]
+        if self.matrix_md:
+            L += ["## Zone reachability (OQ-14)", "", "Open TCP ports from each container (rows) to each container (columns), on any of its addresses; · none.", "", self.matrix_md, ""]
         fails = [tid for tid, r in self.results.items() if not r["passed"]]
         L += ["## Deviations", ""]
         L += [f"- {tid}: {self.results[tid]['actual']}" for tid in fails] or ["None."]
@@ -736,6 +1177,42 @@ def render(spec: dict) -> str:
     return "\n".join(L)
 
 
+def security_negative(args, spec: dict) -> int:
+    """Negative control for the security tests: the same probes against an earlier stack (e.g. the
+    Part 3 tag), which has no zones beyond two networks, no TLS and no logins. They should fail."""
+    ref = args.security_negative
+    wt = Path(tempfile.mkdtemp(prefix="pharma-uns-lab-neg-"))
+    run(["git", "worktree", "add", "--detach", str(wt), ref])
+    compose = ["docker", "compose", "-f", str(wt / "docker-compose.yml"), "--project-directory", str(wt)]
+    env = {"UNITS": "1", "FORMAT": "sparkplug", "GIT_COMMIT": out(["git", "rev-parse", ref])}
+    r = Run(args, spec, security_negative=ref)
+    try:
+        run(["docker", "compose", "down", "-v"], check=False)
+        r.log(f"negative control: starting the stack at {ref} ({env['GIT_COMMIT'][:12]}) from {wt}")
+        run([*compose, "up", "-d", "--build"], env=env)
+        r.mark(f"stack at {ref} started")
+        end = time.monotonic() + 240
+        while time.monotonic() < end:
+            if r.db_ready() and int(psql1("select count(distinct tag) from samples") or 0) > 0:
+                break
+            time.sleep(5)
+        time.sleep(20)
+        Security(r, PART3).run_all()
+    except Exception as e:
+        r.log(f"run aborted: {e!r}")
+        r.results.setdefault("RUN", {"passed": False, "actual": f"aborted: {e}", "evidence": []})
+        spec["tests"].append({"id": "RUN", "title": "Run completed", "fs": [], "phase": "-", "acceptance": "The run completes."})
+    finally:
+        for svc in ("edge", "historian", "broker", "dcs-sim"):
+            text = ANSI.sub("", run([*compose, "logs", svc, "--no-log-prefix", "--no-color"], check=False).stdout)
+            r.evidence(f"logs/{svc}.log.gz", gzip.compress(text.encode()))
+        code = r.write()
+        if not args.keep:
+            run([*compose, "down", "-v"], env=env, check=False)
+        run(["git", "worktree", "remove", "--force", str(wt)], check=False)
+    return 0 if code else 1  # the negative control passes when the tests fail
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--render", action="store_true", help="only render docs/validation/spec.md")
@@ -743,23 +1220,33 @@ def main() -> int:
     ap.add_argument("--no-build", action="store_true")
     ap.add_argument("--keep", action="store_true", help="leave the stack running afterwards")
     ap.add_argument("--quick", action="store_true", help="shortened phases, to try the runner out (not for record)")
+    ap.add_argument("--skip-security", action="store_true", help="skip the security tests (not for record)")
+    ap.add_argument("--security-only", action="store_true", help="IQ and the security tests only (not for record)")
+    ap.add_argument("--security-negative", metavar="REF", help="run the security tests against the stack at REF (e.g. part3): negative control")
     args = ap.parse_args()
     spec = load_spec()
     (ROOT / "docs" / "validation").mkdir(parents=True, exist_ok=True)
     (ROOT / "docs" / "validation" / "spec.md").write_text(render(spec))
     if args.render:
         return 0
+    if args.security_negative:
+        return security_negative(args, spec)
     phases = [p for p in ALL_PHASES if p in args.phases.split(",")]
     if "baseline" not in phases:
         sys.exit("the baseline phase is required")
+    if args.security_only:
+        phases = []
     r = Run(args, spec)
     try:
         r.start()
         r.iq()
+        if not args.skip_security:
+            Security(r, PART4).run_all()
         for ph in phases:
             r.run_phase(ph)
-        r.collect()
-        r.judge()
+        if phases:
+            r.collect()
+            r.judge()
     except Exception as e:  # keep what we have: a failed run is still a record
         r.log(f"run aborted: {e!r}")
         r.results.setdefault("RUN", {"passed": False, "actual": f"aborted: {e}", "evidence": []})

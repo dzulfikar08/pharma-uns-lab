@@ -5,10 +5,11 @@ use std::time::Duration;
 
 use anyhow::{Context, anyhow};
 use opcua::client::{ClientBuilder, DataChangeCallback, IdentityToken};
+use opcua::crypto::SecurityPolicy;
 use opcua::types::{
     DataValue, EndpointDescription, MessageSecurityMode, MonitoredItemCreateRequest,
     MonitoringMode, MonitoringParameters, NodeId, ReadValueId, TimestampsToReturn, UserTokenPolicy,
-    Variant,
+    UserTokenType, Variant,
 };
 use tokio::sync::mpsc::UnboundedSender;
 use tracing::{info, warn};
@@ -61,27 +62,72 @@ pub async fn run(
     tx: UnboundedSender<Sample>,
     stats: Stats,
 ) -> anyhow::Result<()> {
-    let mut client = ClientBuilder::new()
+    // OPCUA_SECURITY=sign-encrypt: Basic256Sha256 with SignAndEncrypt, the edge's own certificate
+    // from OPCUA_PKI (own/, private/), the DCS certificate trusted only if it is in OPCUA_PKI/trusted,
+    // and a username (OPCUA_USER, OPCUA_PASSWORD_FILE). Otherwise security mode None, anonymous
+    // (parts 1 to 3).
+    let secure = std::env::var("OPCUA_SECURITY").is_ok_and(|v| v == "sign-encrypt");
+    let builder = ClientBuilder::new()
         .application_name("pharma-uns-lab edge")
         .application_uri("urn:pharma-uns-lab:edge")
-        .pki_dir(std::env::temp_dir().join("pharma-uns-lab-pki"))
-        .create_sample_keypair(true)
-        .trust_server_certs(true)
-        .session_retry_limit(-1)
+        .session_retry_limit(-1);
+    let builder = if secure {
+        builder
+            .pki_dir(std::env::var("OPCUA_PKI").unwrap_or_else(|_| "/pki".into()))
+            .create_sample_keypair(false)
+            .trust_server_certs(false)
+            .verify_server_certs(true)
+    } else {
+        builder
+            .pki_dir(std::env::temp_dir().join("pharma-uns-lab-pki"))
+            .create_sample_keypair(true)
+            .trust_server_certs(true)
+    };
+    let mut client = builder
         .client()
         .map_err(|e| anyhow!("opc ua client config: {e:?}"))?;
-    let endpoint: EndpointDescription = (
-        cfg.opcua_endpoint.as_str(),
-        "None",
-        MessageSecurityMode::None,
-        UserTokenPolicy::anonymous(),
-    )
-        .into();
+    let (endpoint, identity): (EndpointDescription, IdentityToken) = if secure {
+        let user = std::env::var("OPCUA_USER").context("OPCUA_USER")?;
+        let pw_file = std::env::var("OPCUA_PASSWORD_FILE").context("OPCUA_PASSWORD_FILE")?;
+        let pw = uns::security::secret_file(&pw_file).map_err(|e| anyhow!(e))?;
+        (
+            (
+                cfg.opcua_endpoint.as_str(),
+                SecurityPolicy::Basic256Sha256.to_uri(),
+                MessageSecurityMode::SignAndEncrypt,
+                UserTokenPolicy {
+                    token_type: UserTokenType::UserName,
+                    ..Default::default()
+                },
+            )
+                .into(),
+            IdentityToken::UserName(user, pw.into()),
+        )
+    } else {
+        (
+            (
+                cfg.opcua_endpoint.as_str(),
+                "None",
+                MessageSecurityMode::None,
+                UserTokenPolicy::anonymous(),
+            )
+                .into(),
+            IdentityToken::Anonymous,
+        )
+    };
+    info!(
+        security = if secure {
+            "Basic256Sha256 SignAndEncrypt, username"
+        } else {
+            "None, anonymous"
+        },
+        "opc ua"
+    );
 
     // The simulator may still be starting: retry the first connection.
     let (session, event_loop) = loop {
         match client
-            .connect_to_matching_endpoint(endpoint.clone(), IdentityToken::Anonymous)
+            .connect_to_matching_endpoint(endpoint.clone(), identity.clone())
             .await
         {
             Ok(s) => break s,

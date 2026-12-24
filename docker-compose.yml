@@ -1,42 +1,85 @@
-# pharma-uns-lab: DCS and energy meters -> edge -> HiveMQ CE -> historian -> TimescaleDB.
-# FORMAT=json|sparkplug and UNITS=<n> pick the run: `FORMAT=sparkplug UNITS=50 docker compose up -d --build`.
-# Two networks: `plant` (DCS, meters, edge) and `uns` (edge, broker, historian, database), so the
-# edge's uplink can be cut without touching its link to the DCS (tools/faults.sh).
+# pharma-uns-lab: DCS and energy meters -> edge -> site broker -> bridge -> DMZ broker -> historian -> TimescaleDB.
+# Run `tools/pki.sh` once (certificates, keys, passwords into pki/ and secrets/), then
+# `UNITS=50 docker compose up -d --build`.
+#
+# Part 4: four zones (IEC 62443 zones and conduits), each its own internal Docker network (no route
+# out of the host, no route between networks). A container on two networks is the conduit between
+# them, and every connection across a boundary is opened from the plant side towards the DMZ, or
+# from the enterprise towards the DMZ; nothing connects into the control or site zone.
+#
+#   control     DCS (OPC UA), energy meters (Modbus TCP)               conduit: edge -> dcs-sim, ems-sim
+#   site        edge, site broker, bridge                              conduit: bridge -> dmz-broker
+#   dmz         DMZ broker                                             conduit: historian -> dmz-broker
+#   enterprise  historian, TimescaleDB
+#
+# No ports are published on the host: the tools reach containers with `docker exec`.
 name: pharma-uns-lab
 
 networks:
-  plant:
-  uns:
+  control: { internal: true }
+  site: { internal: true }
+  dmz: { internal: true }
+  enterprise: { internal: true }
 
 volumes:
   edge-data:
 
+secrets:
+  keystore: { file: ./secrets/keystore.pw }
+  mqtt-edge: { file: ./secrets/mqtt-edge.pw }
+  mqtt-bridge-site: { file: ./secrets/mqtt-bridge-site.pw }
+  mqtt-bridge-dmz: { file: ./secrets/mqtt-bridge-dmz.pw }
+  mqtt-historian: { file: ./secrets/mqtt-historian.pw }
+  opcua-edge: { file: ./secrets/opcua-edge.pw }
+  pg-postgres: { file: ./secrets/pg-postgres.pw }
+  pg-historian: { file: ./secrets/pg-historian.pw }
+
+x-broker: &broker
+  image: pharma-uns-lab-broker
+  build: ./broker
+  # KS_PW (keystore password) for broker/config.xml, read from the secret, never in the environment of compose.
+  entrypoint: ["bash", "-c", "export KS_PW=$$(cat /run/secrets/keystore); exec /opt/docker-entrypoint.sh /opt/hivemq/bin/run.sh"]
+  secrets: [keystore]
+  healthcheck:
+    test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/8883'"]
+    interval: 3s
+    retries: 30
+
 services:
-  broker:
-    image: hivemq/hivemq-ce:2025.5
-    networks: [uns]
-    # The JVM would size its heap from the whole VM; keep it to what the lab's VM can spare.
+  site-broker:
+    <<: *broker
+    networks: [site]
     environment:
       JAVA_OPTS: -Xmx${BROKER_HEAP:-768m}
-    ports: ["127.0.0.1:1883:1883"]
     volumes:
       - ./broker/config.xml:/opt/hivemq/conf/config.xml:ro
-    healthcheck:
-      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/1883'"]
-      interval: 3s
-      retries: 30
+      - ./pki/site-broker.p12:/opt/hivemq/certs/broker.p12:ro
+      - ./pki/truststore.p12:/opt/hivemq/certs/truststore.p12:ro
+      - ./pki/site-credentials.xml:/opt/hivemq/extensions/hivemq-file-rbac-extension/conf/credentials.xml:ro
+
+  dmz-broker:
+    <<: *broker
+    networks: [dmz]
+    environment:
+      JAVA_OPTS: -Xmx${BROKER_HEAP:-768m}
+    volumes:
+      - ./broker/config.xml:/opt/hivemq/conf/config.xml:ro
+      - ./pki/dmz-broker.p12:/opt/hivemq/certs/broker.p12:ro
+      - ./pki/truststore.p12:/opt/hivemq/certs/truststore.p12:ro
+      - ./pki/dmz-credentials.xml:/opt/hivemq/extensions/hivemq-file-rbac-extension/conf/credentials.xml:ro
 
   db:
     image: timescale/timescaledb:2.24.0-pg17
-    networks: [uns]
+    networks: [enterprise]
     environment:
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg-postgres
       POSTGRES_DB: historian
       # timescaledb-tune would size shared_buffers etc. from the whole VM.
       TS_TUNE_MEMORY: ${DB_MEMORY:-1GB}
-    ports: ["127.0.0.1:5432:5432"]
+    secrets: [pg-postgres, pg-historian]
     volumes:
       - ./db/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+      - ./db/20-password.sh:/docker-entrypoint-initdb.d/20-password.sh:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "postgres", "-d", "historian"]
       interval: 3s
@@ -45,32 +88,47 @@ services:
   dcs-sim:
     build: ./sim
     command: ["python", "-m", "pharma_uns_sim.dcs", "--port", "4840"]
-    networks: [plant]
+    networks: [control]
     environment:
       UNITS: ${UNITS:-1}
       FAULT_RATE: ${FAULT_RATE:-0.002}
       # Reference log for tools/oq.py: every write of these units, to /tmp/truth.jsonl
       TRUTH_UNITS: ${TRUTH_UNITS:-}
-    ports: ["127.0.0.1:4840:4840"]
+      OPCUA_CERT: /pki/server.der
+      OPCUA_KEY: /pki/server.pem
+      OPCUA_TRUSTED_CLIENTS: /pki/trusted-clients
+      OPCUA_USERS: /pki/users
+    volumes:
+      - ./pki/opcua/dcs-sim:/pki:ro
 
   ems-sim:
     build: ./sim
     command: ["python", "-m", "pharma_uns_sim.ems", "--port", "5020"]
-    networks: [plant]
+    networks: [control]
     environment:
       UNITS: ${UNITS:-1}
 
   edge:
     image: ${EDGE_IMAGE:-pharma-uns-lab-edge}
     build: { context: ., target: edge, args: { GIT_COMMIT: "${GIT_COMMIT:-unknown}" } }
-    networks: [plant, uns]
+    networks: [control, site]
     environment:
-      FORMAT: ${FORMAT:-json}
+      FORMAT: sparkplug
       UNITS: ${UNITS:-1}
       UNS_FILE: /config/uns.yaml
       OPCUA_ENDPOINT: opc.tcp://dcs-sim:4840/dcs
+      OPCUA_SECURITY: sign-encrypt
+      OPCUA_PKI: /pki
+      OPCUA_USER: edge
+      OPCUA_PASSWORD_FILE: /run/secrets/opcua-edge
       MODBUS_ADDR: ems-sim:5020
-      MQTT_HOST: broker
+      MQTT_HOST: site-broker
+      MQTT_PORT: "8883"
+      MQTT_CA: /certs/ca.crt
+      MQTT_CERT: /certs/edge.crt
+      MQTT_KEY: /certs/edge.key
+      MQTT_USER: edge
+      MQTT_PASSWORD_FILE: /run/secrets/mqtt-edge
       PUBLISH_MS: ${PUBLISH_MS:-250}
       MQTT_NODELAY: ${MQTT_NODELAY:-1}
       MAX_NOTIFICATIONS: ${MAX_NOTIFICATIONS:-500}
@@ -83,22 +141,66 @@ services:
       FAKETIME: ${FAKETIME:-}
       FAKETIME_DONT_FAKE_MONOTONIC: "1"
       LD_PRELOAD: ${EDGE_PRELOAD:-}
+    secrets: [opcua-edge, mqtt-edge]
     volumes:
       - ./config:/config:ro
       - edge-data:/data
+      - ./pki/opcua/edge:/pki:ro
+      - ./pki/ca.crt:/certs/ca.crt:ro
+      - ./pki/edge.crt:/certs/edge.crt:ro
+      - ./pki/edge.key:/certs/edge.key:ro
     depends_on:
-      broker: { condition: service_healthy }
+      site-broker: { condition: service_healthy }
       dcs-sim: { condition: service_started }
       ems-sim: { condition: service_started }
+
+  bridge:
+    image: pharma-uns-lab-bridge
+    build: { context: ., target: bridge, args: { GIT_COMMIT: "${GIT_COMMIT:-unknown}" } }
+    networks: [site, dmz]
+    environment:
+      SITE_MQTT_HOST: site-broker
+      SITE_MQTT_CA: /certs/ca.crt
+      SITE_MQTT_CERT: /certs/bridge.crt
+      SITE_MQTT_KEY: /certs/bridge.key
+      SITE_MQTT_USER: bridge
+      SITE_MQTT_PASSWORD_FILE: /run/secrets/mqtt-bridge-site
+      DMZ_MQTT_HOST: dmz-broker
+      DMZ_MQTT_CA: /certs/ca.crt
+      DMZ_MQTT_CERT: /certs/bridge.crt
+      DMZ_MQTT_KEY: /certs/bridge.key
+      DMZ_MQTT_USER: bridge
+      DMZ_MQTT_PASSWORD_FILE: /run/secrets/mqtt-bridge-dmz
+    secrets: [mqtt-bridge-site, mqtt-bridge-dmz]
+    volumes:
+      - ./pki/ca.crt:/certs/ca.crt:ro
+      - ./pki/bridge.crt:/certs/bridge.crt:ro
+      - ./pki/bridge.key:/certs/bridge.key:ro
+    depends_on:
+      site-broker: { condition: service_healthy }
+      dmz-broker: { condition: service_healthy }
 
   historian:
     image: pharma-uns-lab-historian
     build: { context: ., target: historian, args: { GIT_COMMIT: "${GIT_COMMIT:-unknown}" } }
-    networks: [uns]
+    networks: [dmz, enterprise]
     environment:
-      MQTT_HOST: broker
-      PG_URL: host=db port=5432 user=historian_writer password=historian dbname=historian
+      MQTT_HOST: dmz-broker
+      MQTT_PORT: "8883"
+      MQTT_CA: /certs/ca.crt
+      MQTT_CERT: /certs/historian.crt
+      MQTT_KEY: /certs/historian.key
+      MQTT_USER: historian
+      MQTT_PASSWORD_FILE: /run/secrets/mqtt-historian
+      SUBSCRIBE_JSON: "0"
+      PG_URL: host=db port=5432 user=historian_writer dbname=historian
+      PG_PASSWORD_FILE: /run/secrets/pg-historian
       MQTT_NODELAY: ${MQTT_NODELAY:-1}
+    secrets: [mqtt-historian, pg-historian]
+    volumes:
+      - ./pki/ca.crt:/certs/ca.crt:ro
+      - ./pki/historian.crt:/certs/historian.crt:ro
+      - ./pki/historian.key:/certs/historian.key:ro
     depends_on:
-      broker: { condition: service_healthy }
+      dmz-broker: { condition: service_healthy }
       db: { condition: service_healthy }

@@ -56,7 +56,8 @@ create table sparkplug_aliases (
 -- The historian writes as its own role, which can add rows but never change or remove them:
 -- samples are INSERT-only (ON CONFLICT DO NOTHING needs no UPDATE); RETURNING needs SELECT.
 -- Only the database owner can alter data, which a site would control by procedure (Part 3, OQ-08).
-create role historian_writer login password 'historian';
+-- Its password is set by 20-password.sh from a generated secret (tools/pki.sh).
+create role historian_writer login;
 grant select, insert on samples to historian_writer;
 grant usage on sequence samples_seq_seq to historian_writer;
 grant insert on ingest_stats to historian_writer;

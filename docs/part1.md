@@ -63,9 +63,12 @@ Raw numbers, including the 1-unit runs: [results/part1.csv](results/part1.csv).
   7.8 s late too, so the backlog was in the MQTT path, not in the DCS. Sparkplug B carried more
   samples in 1,955 messages per second and kept its p99 at 340 ms. I did not dig further into which
   part of the MQTT path saturated first.
-- **Quality travels.** The DCS simulator puts sensors into Bad or Uncertain for a few seconds now and
-  then; from 54 samples per run at 50 units to 836 at 1,000 reached the historian with quality below
-  Good, in both formats.
+- **Quality travels, mostly.** The DCS simulator puts sensors into Bad or Uncertain for a few seconds
+  now and then; from 54 samples per run at 50 units to 836 at 1,000 reached the historian with quality
+  below Good, in both formats. *Correction, found in Part 3:* all of those were Uncertain. OPC UA
+  servers send a Bad value without a value, and this edge dropped any sample without one, quality
+  and all, so a failed sensor looked like one stuck at its last good value. The edge now keeps them
+  as null with quality Bad ([validation summary](validation/summary.md)).
 
 ## Four things that broke on the way
 

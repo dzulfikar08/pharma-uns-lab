@@ -1,0 +1,49 @@
+[01:36:31] run 20261224T013631Z: commit 666e4f4da09a334fa408574d5b2d7cafdab91ee7, edge image pharma-uns-lab-edge
+[01:36:31] building historian, dcs-sim, ems-sim, edge
+[01:36:41] stack started
+[01:36:46] all 900 tags seen
+[01:37:16] IQ-01 PASS: working tree clean; edge label 666e4f4da09a334fa408574d5b2d7cafdab91ee7, historian label 666e4f4da09a334fa408574d5b2d7cafdab91ee7; commit 666e4f4da09a
+[01:37:16] IQ-02 PASS: all match
+[01:37:16] IQ-03 PASS: broker hivemq/hivemq-ce:2025.5, TimescaleDB 2.24.0, PostgreSQL 17.7
+[01:37:17] IQ-04 PASS: unique (tag, source_time, value, value_text, quality) index present; historian sessions as historian_writer
+[01:37:17] phase baseline: start
+[01:37:17] OQ-08 PASS: update/delete/truncate: ERROR:  permission denied for table samples; ERROR:  permission denied for table samples; ERROR:  permission denied for table samples; insert copy with on conflict: INSERT 0 0; plain insert copy: ERROR:  duplicate key value violates unique constraint "_hyper_1_1_chunk_samples_tag_source_time_value_value_text_quali"; stored row unchanged: True
+[01:42:47] phase baseline: end
+[01:42:47] phase cut: start
+[01:42:47] uplink cut
+[01:52:47] uplink restored
+[01:53:22] edge backlog delivered: 30260 ms
+[01:53:52] phase cut: end
+[01:53:52] phase broker: start
+[01:53:52] restarting the broker
+[01:53:57] broker restarted
+[01:54:02] edge backlog delivered: 2349 ms
+[01:54:32] phase broker: end
+[01:54:32] phase historian: start
+[01:54:32] killing the historian
+[01:59:33] historian started
+[01:59:53] edge backlog delivered: 16063 ms
+[02:00:23] phase historian: end
+[02:00:23] phase edgekill: start
+[02:00:23] uplink cut
+[02:02:54] edge killed
+[02:03:24] edge started (still cut off)
+[02:05:24] uplink restored
+[02:05:44] edge backlog delivered: 14989 ms
+[02:06:14] phase edgekill: end
+[02:06:14] phase clock: start
+[02:06:15] recreating the edge with its clock +5s
+[02:06:25] edge running with offset clock
+[02:09:55] phase clock: end
+[02:09:55] run end; stopping the edge
+[02:10:04] OQ-01 PASS: 900 tags stored, 900 expected; 0 missing, 0 extra
+[02:10:05] OQ-02 PASS: 10363 reference value changes (139 Uncertain, 30 Bad): 0 missing, 0 different; 0 stored values the simulator never wrote (judged in OQ-11)
+[02:10:05] OQ-03 PASS: 103680 live DCS values, p50 143 ms, p99 249 ms, max 264 ms
+[02:10:05] OQ-04 PASS: watchdog values missing 0; journal rows missing 0; 0 of 185722 DCS values held during the cut stored as live (backfill 185372, birth 350); backlog delivered in 30260 ms; live after restore p50 143 / p99 258 / max 724 ms
+[02:10:05] OQ-05 PASS: watchdog values missing 0; journal rows missing 0; backlog delivered in 2349 ms
+[02:10:05] OQ-06 PASS: watchdog values missing 0; journal rows missing 0; unknown aliases 0; backlog delivered in 16063 ms
+[02:10:05] OQ-07 PASS: 0 repeated or backward steps; 0 gaps outside edge restarts; out-of-order live values 0; copies dropped by the historian: live 0, backfill 5064, birth 962
+[02:10:06] OQ-09 PASS: journal rows missing 0; 905 reference values missing, source times 2026-12-24T02:02:54.399+00:00 to 2026-12-24T02:03:22.802+00:00 (allowed 2026-12-24T02:02:52.164Z to 2026-12-24T02:03:54.342Z); watchdog values missing 1470 (edge down 30 s, 50 units)
+[02:10:06] OQ-10 PASS: 5726 reference value changes: 0 missing, 0 different; historian edge lag p50 -4997 ms; meter values (edge-stamped, R-12) receive minus source time p50 -4994 ms
+[02:10:07] OQ-11 PASS: 61395 reference value changes: 0 missing outside edge restarts (905 in all, dead windows: edge kill (OQ-09) 2026-12-24T02:02:52.164Z to 2026-12-24T02:03:54.342Z; edge restart for the clock test 2026-12-24T02:06:13.089Z to 2026-12-24T02:06:55.192Z), 0 different; 0 stored values the simulator never wrote
+[02:10:07] result PASS; report docs/validation/runs/20261224T013631Z/report.md

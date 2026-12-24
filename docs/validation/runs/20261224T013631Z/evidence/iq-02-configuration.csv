@@ -1,0 +1,10 @@
+where,item,reference,actual,expected,match
+edge,/config/uns.yaml,config/uns.yaml,d28b5b1ca8d17ef20b11eb58bf45c1d9cca644dbdae8abd36fe5892538a42356,d28b5b1ca8d17ef20b11eb58bf45c1d9cca644dbdae8abd36fe5892538a42356,True
+broker,/opt/hivemq/conf/config.xml,broker/config.xml,b0e998531d196ebaad980702d24546f0dd2d588269681daf7f787c61c20e0efd,b0e998531d196ebaad980702d24546f0dd2d588269681daf7f787c61c20e0efd,True
+db,/docker-entrypoint-initdb.d/10-init.sql,db/init.sql,e3f7325c785e6cb4114a6d27f055d37e33187d39ea516ca8eb8d8b11b16f409b,e3f7325c785e6cb4114a6d27f055d37e33187d39ea516ca8eb8d8b11b16f409b,True
+edge env,FORMAT,validated_config,sparkplug,sparkplug,True
+edge env,BACKFILL,validated_config,live-first,live-first,True
+edge env,BACKFILL_RATE,validated_config,10000,10000,True
+edge env,BACKFILL_WINDOW,validated_config,200,200,True
+edge env,STORE_SYNC,validated_config,FULL,FULL,True
+edge env,PUBLISH_MS,validated_config,250,250,True

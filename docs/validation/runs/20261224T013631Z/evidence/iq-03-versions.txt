@@ -1,0 +1,3 @@
+broker image: hivemq/hivemq-ce:2025.5
+timescaledb: 2.24.0
+postgresql: 17.7

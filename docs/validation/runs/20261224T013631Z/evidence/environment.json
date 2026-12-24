@@ -1,0 +1,75 @@
+{
+  "run_id": "20261224T013631Z",
+  "commit": "666e4f4da09a334fa408574d5b2d7cafdab91ee7",
+  "dirty": false,
+  "edge_image": "pharma-uns-lab-edge",
+  "negative_control": false,
+  "spec_sha256": "6920aecc9adc12115650eabbf1265bbc3884b3d7aea3f982ecac78d82095572b",
+  "runner_sha256": "687d1540e93d20e164e5ba786eb5ab08b662a8adf2120d040cd0f545f64e05b4",
+  "compose_env": {
+    "FORMAT": "sparkplug",
+    "BACKFILL": "live-first",
+    "BACKFILL_RATE": "10000",
+    "BACKFILL_WINDOW": "200",
+    "STORE_SYNC": "FULL",
+    "PUBLISH_MS": "250",
+    "UNITS": "50",
+    "TRUTH_UNITS": "1,2,3,4,5",
+    "FAULT_RATE": "0.01",
+    "EDGE_IMAGE": "pharma-uns-lab-edge",
+    "GIT_COMMIT": "666e4f4da09a334fa408574d5b2d7cafdab91ee7",
+    "FAKETIME": "",
+    "EDGE_PRELOAD": ""
+  },
+  "test_conditions": {
+    "UNITS": 50,
+    "TRUTH_UNITS": "1,2,3,4,5",
+    "FAULT_RATE": "0.01",
+    "baseline_s": 300,
+    "cut_s": 600,
+    "historian_outage_s": 300,
+    "edgekill_cut_s": 300,
+    "edge_dead_s": 30,
+    "clock_s": 180,
+    "clock_offset": "+5s",
+    "settle_s": 30,
+    "recover_timeout_s": 900
+  },
+  "docker": "27.5.1",
+  "host": "Darwin 27.0.0 arm64",
+  "metrics": {
+    "cut_backfill_ms": 30260,
+    "broker_backfill_ms": 2349,
+    "historian_backfill_ms": 16063,
+    "edgekill_backfill_ms": 14989,
+    "out_of_order": 0,
+    "dup_live": 0,
+    "dup_backfill": 5064,
+    "dup_birth": 962,
+    "unknown_alias": 0,
+    "baseline_live": [
+      "103680",
+      "143",
+      "249",
+      "264"
+    ],
+    "cut_held_via": {
+      "backfill": "185372",
+      "birth": "350"
+    },
+    "cut_recovery_live": [
+      "30296",
+      "143",
+      "258",
+      "724"
+    ],
+    "edgekill_watchdog_lost": 1470,
+    "clock_edge_lag_ms": "-4997",
+    "clock_meter_live": [
+      "27000",
+      "-4994",
+      "-4966",
+      "-4958"
+    ]
+  }
+}

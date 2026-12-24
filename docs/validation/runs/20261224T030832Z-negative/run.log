@@ -1,0 +1,24 @@
+[03:08:32] run 20261224T030832Z-negative: commit ff0183eb5e6bb0012a1f51db631ac27842a830f8, edge image pharma-uns-lab-edge:part1
+[03:08:32] building historian, dcs-sim, ems-sim
+[03:08:39] stack started
+[03:08:50] all 900 tags seen
+[03:09:20] IQ-01 FAIL: working tree clean; edge label (none), historian label ff0183eb5e6bb0012a1f51db631ac27842a830f8; commit ff0183eb5e6b
+[03:09:20] IQ-02 PASS: all match
+[03:09:20] IQ-03 PASS: broker hivemq/hivemq-ce:2025.5, TimescaleDB 2.24.0, PostgreSQL 17.7
+[03:09:20] IQ-04 PASS: unique (tag, source_time, value, value_text, quality) index present; historian sessions as historian_writer
+[03:09:20] phase baseline: start
+[03:09:21] OQ-08 PASS: update/delete/truncate: ERROR:  permission denied for table samples; ERROR:  permission denied for table samples; ERROR:  permission denied for table samples; insert copy with on conflict: INSERT 0 0; plain insert copy: ERROR:  duplicate key value violates unique constraint "_hyper_1_1_chunk_samples_tag_source_time_value_value_text_quali"; stored row unchanged: True
+[03:14:50] phase baseline: end
+[03:14:50] phase cut: start
+[03:14:50] uplink cut
+[03:24:50] uplink restored
+[03:26:18] edge backlog delivered: None ms
+[03:26:48] phase cut: end
+[03:26:48] run end; stopping the edge
+[03:26:54] OQ-01 PASS: 900 tags stored, 900 expected; 0 missing, 0 extra
+[03:26:54] OQ-02 FAIL: 10335 reference value changes (144 Uncertain, 33 Bad): 33 missing, 0 different; 0 stored values the simulator never wrote (judged in OQ-11)
+[03:26:54] OQ-03 PASS: 103223 live DCS values, p50 137 ms, p99 243 ms, max 262 ms
+[03:26:54] OQ-04 FAIL: watchdog values missing 450; journal rows missing n/a (no journal); 185376 of 185376 DCS values held during the cut stored as live (backfill 0, birth 0); backlog delivered in not reported ms; live after restore p50 137 / p99 1876 / max 3011 ms
+[03:26:54] OQ-07 FAIL: 0 repeated or backward steps; 50 gaps outside edge restarts; out-of-order live values 0; copies dropped by the historian: live 0, backfill 0, birth 0
+[03:26:55] OQ-11 FAIL: 32475 reference value changes: 379 missing outside edge restarts (379 in all, dead windows: none), 20 different; 20 stored values the simulator never wrote
+[03:26:55] result FAIL; report docs/validation/runs/20261224T030832Z-negative/report.md

@@ -130,6 +130,22 @@ At 200 units (3,150 tags):
   time.
 - The journal added 17 to 32 ms at p99 at 500 units.
 
+Part 3: [validation plan](docs/validation/plan.md), [spec](docs/validation/spec.md),
+[summary](docs/validation/summary.md), record run
+[20261224T023443Z](docs/validation/runs/20261224T023443Z/report.md). At 50 units (900 tags):
+
+- The record run passed 15 of 15 tests. Against the simulator's own log of 61,335 value changes for
+  five reference units, every one was in the historian with the same value, source time and
+  quality, except inside the two windows where the edge was restarted.
+- The first runs found two silent defects that Parts 1 and 2 had not: the edge dropped every Bad
+  value, so a failed sensor looked like one stuck at its last good reading, and the historian
+  dropped the second of two values with the same source time, so a reactor showed its batch
+  complete for the whole next batch.
+- The same run with the Part 1 edge fails 5 of 11 tests (450 watchdog values lost in the cut, Bad
+  values missing, held data stored as live). It also exposed a bug in the runner, fixed before the
+  record run was repeated.
+- Killing the edge for 30 s lost 1,470 watchdog values (30 per unit), the stated residual risk.
+
 ## What it does not do yet
 
 - No recovery of what the edge never saw: an edge that is down misses DCS values, which only the

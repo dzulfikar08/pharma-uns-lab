@@ -1,0 +1,11 @@
+utc,event
+2026-12-24T03:08:39.972Z,stack started
+2026-12-24T03:08:50.361Z,all 900 tags seen
+2026-12-24T03:09:20.824Z,phase baseline: start
+2026-12-24T03:14:50.837Z,phase baseline: end
+2026-12-24T03:14:50.842Z,phase cut: start
+2026-12-24T03:14:50.900Z,uplink cut
+2026-12-24T03:24:50.994Z,uplink restored
+2026-12-24T03:26:18.095Z,edge backlog delivered: None ms
+2026-12-24T03:26:48.108Z,phase cut: end
+2026-12-24T03:26:48.110Z,run end; stopping the edge

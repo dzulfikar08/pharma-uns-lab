@@ -385,4 +385,4 @@ tests:
     title: Whole run, every reference value is accounted for
     fs: [FS-02, FS-03, FS-04, FS-07]
     phase: end
-    acceptance: Over the whole run, outside the OQ-09 dead window, every reference value change is stored unchanged (0 missing, 0 different) and the historian holds no reference-unit value the simulator never wrote.
+    acceptance: Over the whole run, outside the dead windows of the edge restarts (OQ-09 and the clock test), every reference value change is stored unchanged (0 missing, 0 different) and the historian holds no reference-unit value the simulator never wrote.

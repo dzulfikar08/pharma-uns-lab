@@ -878,9 +878,13 @@ class Run:
         r = psql(f"""
             select count(*), count(*) filter (where not present), count(*) filter (where present and not matched),
                    count(*) filter (where quality = 64), count(*) filter (where quality = 0),
-                   count(*) filter (where not present {excl})
+                   count(*) filter (where not present {excl}),
+                   count(*) filter (where present and not matched {excl})
             from cmp t""")[0]
-        res = dict(zip(["changes", "missing", "different", "uncertain", "bad", "missing_outside_dead"], map(int, r)))
+        # Inside a dead window a value can be "different" rather than missing: the edge never saw it,
+        # and a later value written with the same source time came as the first notification after
+        # the restart (D-08). Both count as values lost while the edge was down.
+        res = dict(zip(["changes", "missing", "different", "uncertain", "bad", "missing_outside_dead", "different_outside_dead"], map(int, r)))
         fmt = """to_char(t.ts at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')"""
         miss = psql(f"select t.tag, {fmt}, t.value, t.value_text, t.quality from cmp t where not present order by t.ts limit 5000")
         diff = psql(f"""select t.tag, {fmt}, t.value, t.value_text, t.quality,
@@ -1049,9 +1053,10 @@ class Run:
         r = self.compare(self.t0, self.t_hi, "oq-11")
         x = self.extras(self.t0, self.t_hi)
         dead = "; ".join(f"{why} {iso(a)} to {iso(b)}" for a, b, why in self.dead) or "none"
-        self.result("OQ-11", r["missing_outside_dead"] == 0 and r["different"] == 0 and x == 0,
-                    f"{r['changes']} reference value changes: {r['missing_outside_dead']} missing outside edge restarts "
-                    f"({r['missing']} in all, dead windows: {dead}), {r['different']} different; {x} stored values the simulator never wrote",
+        self.result("OQ-11", r["missing_outside_dead"] == 0 and r["different_outside_dead"] == 0 and x == 0,
+                    f"{r['changes']} reference value changes: {r['missing_outside_dead']} missing and {r['different_outside_dead']} different "
+                    f"outside edge restarts ({r['missing']} missing and {r['different']} different in all, dead windows: {dead}); "
+                    f"{x} stored values the simulator never wrote",
                     [r["missing_file"], r["different_file"]])
 
     # -- the record

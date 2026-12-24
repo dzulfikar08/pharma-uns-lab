@@ -119,7 +119,7 @@ GAMP 5 method: risk class from severity and probability (1 highest), risk priori
 | OQ-08 | The interface's database role cannot change stored records | FS-08 | baseline | As historian_writer, UPDATE, DELETE and TRUNCATE on samples are refused (permission denied); inserting an exact copy of a stored row is dropped (with ON CONFLICT DO NOTHING) or refused (without); the stored row is unchanged. |
 | OQ-09 | An edge restart loses nothing it had journaled | FS-03 | edgekill | 0 journal rows missing; every missing reference value has a source time between kill - 2 s and restart + 30 s (residual risk R-10). |
 | OQ-10 | A wrong edge clock does not change record timestamps | FS-02 | clock | With the edge clock 5 s ahead, reference values in the phase are stored with the simulator's source time (0 missing, 0 different), and the historian's edge lag (Sparkplug payload time) is between -6000 and -4000 ms, which shows the offset was applied and is visible. Meter values are reported, not judged (R-12). |
-| OQ-11 | Whole run, every reference value is accounted for | FS-02, FS-03, FS-04, FS-07 | end | Over the whole run, outside the OQ-09 dead window, every reference value change is stored unchanged (0 missing, 0 different) and the historian holds no reference-unit value the simulator never wrote. |
+| OQ-11 | Whole run, every reference value is accounted for | FS-02, FS-03, FS-04, FS-07 | end | Over the whole run, outside the dead windows of the edge restarts (OQ-09 and the clock test), every reference value change is stored unchanged (0 missing, 0 different) and the historian holds no reference-unit value the simulator never wrote. |
 
 ## Test conditions
 

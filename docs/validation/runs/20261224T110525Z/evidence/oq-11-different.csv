@@ -1,0 +1,4 @@
+tag,source_time,expected_value,expected_text,expected_quality,stored
+conjugation/cr-103/batch/phase-state,2026-12-24T11:47:14.756Z,,COMPLETE,192,RUNNING q192
+conjugation/cr-104/batch/phase-state,2026-12-24T11:47:14.856Z,,COMPLETE,192,RUNNING q192
+conjugation/cr-105/batch/phase-state,2026-12-24T11:47:14.960Z,,COMPLETE,192,RUNNING q192

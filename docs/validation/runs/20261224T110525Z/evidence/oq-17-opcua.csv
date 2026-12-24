@@ -1,0 +1,6 @@
+case,expected,result,detail,ok
+"security None, anonymous",refused,refused,BadSecurityPolicyRejected: The security policy does not meet the requirements set by the server.(BadSecurityPolicyRejected),True
+"Basic256Sha256, edge certificate, anonymous",refused,refused,BadIdentityTokenRejected: The user identity token is valid but the server has rejected it.(BadIdentityTokenRejected),True
+"Basic256Sha256, edge certificate, wrong password",refused,refused,BadUserAccessDenied: User does not have permission to perform the requested operation.(BadUserAccessDenied),True
+"Basic256Sha256, impostor certificate (same CA and URI), right password",refused,refused,BadCertificateUntrusted: The certificate is not trusted.(BadCertificateUntrusted),True
+"Basic256Sha256, edge certificate, right password (positive control); write a setpoint",session,connected,BadUserAccessDenied: User does not have permission to perform the requested operation.(BadUserAccessDenied),True

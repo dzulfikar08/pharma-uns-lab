@@ -1,0 +1,47 @@
+utc,event
+2026-12-24T11:05:41.731Z,stack started
+2026-12-24T11:05:46.993Z,all 900 tags seen
+2026-12-24T11:06:19.161Z,security tests: start
+2026-12-24T11:07:58.862Z,security tests: end
+2026-12-24T11:07:58.863Z,phase baseline: start
+2026-12-24T11:13:28.884Z,phase baseline: end
+2026-12-24T11:13:28.898Z,phase cut: start
+2026-12-24T11:13:29.040Z,uplink cut
+2026-12-24T11:23:29.147Z,uplink restored
+2026-12-24T11:24:04.762Z,edge backlog delivered: 30163 ms
+2026-12-24T11:24:34.769Z,phase cut: end
+2026-12-24T11:24:34.770Z,phase dmzcut: start
+2026-12-24T11:24:34.811Z,DMZ link cut (bridge to DMZ broker)
+2026-12-24T11:34:35.199Z,DMZ link restored
+2026-12-24T11:35:17.275Z,edge backlog delivered: 30294 ms
+2026-12-24T11:35:47.408Z,phase dmzcut: end
+2026-12-24T11:35:47.409Z,phase broker: start
+2026-12-24T11:35:47.409Z,restarting the site-broker
+2026-12-24T11:35:52.968Z,site-broker restarted
+2026-12-24T11:36:03.141Z,edge backlog delivered: 2428 ms
+2026-12-24T11:36:33.151Z,restarting the dmz-broker
+2026-12-24T11:36:37.616Z,dmz-broker restarted
+2026-12-24T11:36:47.799Z,edge backlog delivered: 2533 ms
+2026-12-24T11:37:47.813Z,phase broker: end
+2026-12-24T11:37:47.820Z,phase historian: start
+2026-12-24T11:37:47.917Z,killing the historian
+2026-12-24T11:42:48.523Z,historian started
+2026-12-24T11:43:08.842Z,edge backlog delivered: 16245 ms
+2026-12-24T11:43:38.851Z,phase historian: end
+2026-12-24T11:43:38.854Z,phase bridgekill: start
+2026-12-24T11:43:38.854Z,killing the bridge
+2026-12-24T11:44:09.399Z,bridge started
+2026-12-24T11:44:14.520Z,edge backlog delivered: 3520 ms
+2026-12-24T11:44:44.538Z,phase bridgekill: end
+2026-12-24T11:44:44.543Z,phase edgekill: start
+2026-12-24T11:44:44.596Z,uplink cut
+2026-12-24T11:47:14.802Z,edge killed
+2026-12-24T11:47:45.164Z,edge started (still cut off)
+2026-12-24T11:49:45.274Z,uplink restored
+2026-12-24T11:50:05.810Z,edge backlog delivered: 14953 ms
+2026-12-24T11:50:35.813Z,phase edgekill: end
+2026-12-24T11:50:35.842Z,phase clock: start
+2026-12-24T11:50:36.054Z,recreating the edge with its clock +5s
+2026-12-24T11:50:46.177Z,edge running with offset clock
+2026-12-24T11:54:16.197Z,phase clock: end
+2026-12-24T11:54:16.242Z,run end; stopping the edge

@@ -1,0 +1,7 @@
+tracked files under pki/ or secrets/: none; both ignored: True; secrets found in HEAD: none
+site-broker: extensions ['hivemq-file-rbac-extension']; HIVEMQ_JMX_ENABLED=false
+dmz-broker: extensions ['hivemq-file-rbac-extension']; HIVEMQ_JMX_ENABLED=false
+postgres superuser accepts the image default password: False
+edge: secrets ['mqtt-edge', 'opcua-edge']; key files ['edge.key']
+bridge: secrets ['mqtt-bridge-dmz', 'mqtt-bridge-site']; key files ['bridge.key']
+historian: secrets ['mqtt-historian', 'pg-historian']; key files ['historian.key']

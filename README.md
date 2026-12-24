@@ -79,6 +79,26 @@ Part 3 added:
 - **The historian writes as `historian_writer`**, a role that can insert and read samples but not
   update, delete or truncate them.
 
+Part 4 added ([docs/validation/security.md](docs/validation/security.md)):
+
+- **Four zones** (control, site operations, DMZ, enterprise), each an internal Docker network with
+  no route out. The containers on two networks are the conduits (edge, bridge, historian), every
+  connection across a boundary is opened towards the DMZ, and no port is published on the host.
+- **A bridge** (`bridge/`, Rust) from the site broker to a second HiveMQ CE in the DMZ. It
+  acknowledges a site message only after the DMZ broker has, resends what the DMZ broker hadn't
+  acknowledged after a reconnect, republishes the historian's Sparkplug STATE on the site (online
+  only while its DMZ link is up, so the edge journals through a DMZ outage), and lets only rebirth
+  requests down.
+- **TLS and logins.** MQTT on 8883 only, a client certificate from the lab CA, a login per identity
+  (salted PBKDF2 hashes, HiveMQ's file RBAC extension) and topic permissions per identity. OPC UA
+  Basic256Sha256 SignAndEncrypt with both certificates pinned, a username, and a read-only user.
+  `tools/pki.sh` generates every certificate, key and password per installation into `pki/` and
+  `secrets/` (gitignored). The broker image's unauthenticated remote JMX is switched off.
+- **Security tests in the validation run** (OQ-14 to OQ-18, IQ-05): a reachability matrix from
+  every container to every address and port, broker authentication and topic permissions with
+  positive controls, OPC UA, and the command path; the same probes against the Part 3 stack as a
+  negative control.
+
 ## Run it
 
 Needs Docker with Compose.
@@ -153,15 +173,33 @@ Part 3: [validation plan](docs/validation/plan.md), [spec](docs/validation/spec.
   record run was repeated.
 - Killing the edge for 30 s lost 1,470 watchdog values (30 per unit), the stated residual risk.
 
+Part 4: [security.md](docs/validation/security.md), [summary](docs/validation/summary.md), record run
+[20261224T115753Z](docs/validation/runs/20261224T115753Z/report.md). At 50 units (900 tags):
+
+- The record run passed 23 of 23 tests, the five security tests and the eleven from Part 3
+  among them. 478 connection attempts between containers were open exactly where the zone model
+  allows; both brokers refused every unauthenticated client; 14 of 14 publish and subscribe attempts
+  went as the permissions say; the DCS refused every client but the edge, and refused the edge's
+  setpoint write; only a rebirth request came down through the bridge.
+- A 10-minute cut of the DMZ link lost nothing: the edge paused 5.5 s after the cut, kept its data
+  in the journal, and the backlog arrived 29.9 s after the link came back. Killing the bridge for
+  30 s lost nothing either.
+- The extra hop and TLS cost nothing visible in latency: live DCS values p50 112 ms, p99 224 ms
+  (Part 3: 136 / 243 ms; the 250 ms OPC UA publishing interval dominates).
+- Against the Part 3 stack, the same probes failed all five security tests: an anonymous client got
+  a fabricated reactor temperature into the historian, and the broker image's unauthenticated JMX
+  was reachable from three containers.
+
 ## What it does not do yet
 
 - No recovery of what the edge never saw: an edge that is down misses DCS values, which only the
   DCS's own history (OPC UA HistoryRead) could fill in.
 - No procedures, performance qualification or approvals: the validation package shows the shape,
   and nobody has signed it ([plan](docs/validation/plan.md)).
-- No security. OPC UA runs with security mode None, MQTT has no TLS or logins, everything is on two flat
-  Docker networks. Part 4: zones and conduits (IEC 62443), a DMZ broker bridge, and tests of what
-  each zone cannot reach.
+- Security covers the interface, not the people and processes around it: no human users or remote
+  access, nothing collects the refusal logs, nothing rotates or revokes a credential, images are
+  pinned by tag and not scanned, and Docker networks stand in for firewalls
+  ([security.md](docs/validation/security.md)).
 - One laptop. Numbers show trade-offs, not product figures.
 
 ## Licence

@@ -1,0 +1,4 @@
+site-broker: HiveMQ CE 2025.5, file RBAC extension 4.6.21
+dmz-broker: HiveMQ CE 2025.5, file RBAC extension 4.6.21
+timescaledb: 2.24.0
+postgresql: 17.7

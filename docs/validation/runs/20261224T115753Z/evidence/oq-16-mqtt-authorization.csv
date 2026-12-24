@@ -1,0 +1,15 @@
+from,identity,action,topic,expected,result,ack,ok
+edge,edge,publish,spBv1.0/labpharma-sg01/DDATA/edge-rogue/x,deny,connected,Not authorized,True
+edge,edge,publish,spBv1.0/labpharma-sg01/NCMD/edge-adc1,deny,connected,Not authorized,True
+edge,edge,publish,spBv1.0/STATE/historian,deny,connected,Not authorized,True
+edge,edge,subscribe,#,deny,connected,Not authorized,True
+edge,edge,subscribe,spBv1.0/labpharma-sg01/DDATA/+/+,deny,connected,Not authorized,True
+edge,edge,subscribe,spBv1.0/labpharma-sg01/NCMD/edge-adc1,allow,connected,Granted QoS 1,True
+edge,bridge (site),publish,spBv1.0/labpharma-sg01/DBIRTH/edge-adc1/probe,deny,connected,Not authorized,True
+edge,bridge (site),subscribe,spBv1.0/labpharma-sg01/NCMD/+,deny,connected,Not authorized,True
+historian,historian,publish,spBv1.0/labpharma-sg01/DBIRTH/edge-adc1/probe,deny,connected,Not authorized,True
+historian,historian,publish,spBv1.0/labpharma-sg01/DCMD/edge-adc1/x,deny,connected,Not authorized,True
+historian,historian,publish,spBv1.0/STATE/other-host,deny,connected,Not authorized,True
+historian,historian,subscribe,#,deny,connected,Not authorized,True
+historian,historian,subscribe,spBv1.0/labpharma-sg01/#,allow,connected,Granted QoS 1,True
+historian,bridge (dmz),subscribe,spBv1.0/labpharma-sg01/#,deny,connected,Not authorized,True

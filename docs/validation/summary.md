@@ -1,7 +1,8 @@
 # Validation summary: DCS-to-historian interface
 
 This summarises the execution of the [validation plan](plan.md) against the
-[spec](spec.md). It is a lab exercise and nothing in it has been approved (see the plan).
+[spec](spec.md). It is a lab exercise and nothing in it has been approved (see the plan). Write-up:
+[What the validation run found](https://dzulfikar.com/articles/pharma-uns-lab-validation/).
 
 ## Runs
 

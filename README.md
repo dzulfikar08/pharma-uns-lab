@@ -132,7 +132,7 @@ At 200 units (3,150 tags):
 
 Part 3: [validation plan](docs/validation/plan.md), [spec](docs/validation/spec.md),
 [summary](docs/validation/summary.md), record run
-[20261224T023443Z](docs/validation/runs/20261224T023443Z/report.md). At 50 units (900 tags):
+[20261224T023443Z](docs/validation/runs/20261224T023443Z/report.md). Write-up: [What the validation run found](https://dzulfikar.com/articles/pharma-uns-lab-validation/). At 50 units (900 tags):
 
 - The record run passed 15 of 15 tests. Against the simulator's own log of 61,335 value changes for
   five reference units, every one was in the historian with the same value, source time and

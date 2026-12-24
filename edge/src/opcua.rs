@@ -26,6 +26,8 @@ fn to_value(v: &Variant) -> Option<Value> {
         Variant::Int64(i) => Value::Int(*i),
         Variant::UInt32(i) => Value::Int(*i as i64),
         Variant::String(s) => Value::Str(s.as_ref().to_string()),
+        // A Bad value comes without one (OPC UA servers send null): keep the sample for its quality.
+        Variant::Empty => Value::Null,
         _ => return None,
     })
 }

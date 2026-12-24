@@ -56,7 +56,7 @@ impl Store {
             "create table if not exists journal (
                  id        integer primary key autoincrement,
                  tag       integer not null,
-                 kind      integer not null,   -- 0 double, 1 int, 2 bool, 3 string
+                 kind      integer not null,   -- 0 double, 1 int, 2 bool, 3 string, 4 null (Bad, no value)
                  v         any,
                  quality   integer not null,
                  source_ms integer not null,
@@ -173,6 +173,7 @@ fn run(db: &Connection, cmd: Cmd) -> anyhow::Result<()> {
                         Value::Int(i) => (1, Sql::Integer(*i)),
                         Value::Bool(b) => (2, Sql::Integer(*b as i64)),
                         Value::Str(t) => (3, Sql::Text(t.clone())),
+                        Value::Null => (4, Sql::Null),
                     };
                     ins.execute(params![s.tag, kind, v, s.quality.code(), s.source_ms])?;
                     ids.push(tx.last_insert_rowid());
@@ -211,6 +212,7 @@ fn run(db: &Connection, cmd: Cmd) -> anyhow::Result<()> {
                         (1, Sql::Integer(i)) => Value::Int(i),
                         (2, Sql::Integer(i)) => Value::Bool(i != 0),
                         (_, Sql::Text(t)) => Value::Str(t),
+                        (4, _) => Value::Null,
                         _ => Value::F64(f64::NAN),
                     };
                     Ok(Stored {

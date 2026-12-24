@@ -13,6 +13,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,targe
     CARGO_PROFILE_RELEASE_DEBUG=0 cargo build --release -j 2 -p edge -p historian && cp target/release/edge target/release/historian /usr/local/bin/
 
 FROM debian:bookworm-slim AS edge
+# The commit the image was built from: the qualification run (tools/oq.py) checks it (IQ-01).
+ARG GIT_COMMIT=unknown
+LABEL org.opencontainers.image.revision=$GIT_COMMIT
 # libfaketime: the clock-offset test shifts the edge's clock with LD_PRELOAD and FAKETIME.
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libfaketime && rm -rf /var/lib/apt/lists/* \
  && ln -s "$(find /usr/lib -name libfaketime.so.1 | head -1)" /usr/local/lib/libfaketime.so.1
@@ -21,5 +24,7 @@ VOLUME /data
 ENTRYPOINT ["/usr/local/bin/edge"]
 
 FROM debian:bookworm-slim AS historian
+ARG GIT_COMMIT=unknown
+LABEL org.opencontainers.image.revision=$GIT_COMMIT
 COPY --from=build /usr/local/bin/historian /usr/local/bin/historian
 ENTRYPOINT ["/usr/local/bin/historian"]

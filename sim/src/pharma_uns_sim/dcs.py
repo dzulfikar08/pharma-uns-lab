@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
 import math
 import os
@@ -184,6 +185,13 @@ async def run(args: argparse.Namespace) -> None:
     nparams = sum(len(u.params) for u in units)
     log.info("serving %d units, %d parameters, namespace %s (ns=%d)", len(units), nparams, NS_URI, idx)
 
+    # Reference log for the qualification run (tools/oq.py): every value written for the units in
+    # --truth-units, with its status code and source timestamp in ms (as the edge reads it).
+    truth_units = {int(x) for x in args.truth_units.split(",") if x.strip()}
+    truth = open(args.truth_file, "a", buffering=1 << 16) if truth_units else None
+    if truth:
+        log.info("reference log for units %s in %s", sorted(truth_units), args.truth_file)
+
     stats = {"writes": 0, "late": 0}
     # Units are stepped in SLOTS slots spread over each period, the way a DCS scans its modules at
     # different moments: unit n updates in slot n % SLOTS. Every parameter still updates at --rate.
@@ -207,6 +215,9 @@ async def run(args: argparse.Namespace) -> None:
                     dv = ua.DataValue(ua.Variant(value, p.vtype), StatusCode=status, SourceTimestamp=ts, ServerTimestamp=ts)
                     await server.write_attribute_value(p.nodeid, dv)
                     stats["writes"] += 1
+                    if truth and u.n in truth_units:
+                        ms = int(ts.timestamp()) * 1000 + ts.microsecond // 1000
+                        truth.write(json.dumps({"node": path, "v": value, "q": status.value, "ms": ms}) + "\n")
             tick += 1
             next_t += slot_dt
             delay = next_t - time.monotonic()
@@ -216,6 +227,8 @@ async def run(args: argparse.Namespace) -> None:
                 stats["late"] += 1
                 next_t = time.monotonic()
             if time.monotonic() - last_report >= 10:
+                if truth:
+                    truth.flush()
                 log.info("writes/s %.0f, late slots %d", stats["writes"] / (time.monotonic() - last_report), stats["late"])
                 stats = {"writes": 0, "late": 0}
                 last_report = time.monotonic()
@@ -229,6 +242,9 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--fault-rate", type=float, default=float(os.environ.get("FAULT_RATE", "0.002")),
                     help="chance per second that a sensor goes Bad/Uncertain for 3-10 s")
+    ap.add_argument("--truth-units", default=os.environ.get("TRUTH_UNITS", ""),
+                    help="comma-separated unit numbers whose every write is logged to --truth-file")
+    ap.add_argument("--truth-file", default=os.environ.get("TRUTH_FILE", "/tmp/truth.jsonl"))
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     logging.getLogger("asyncua").setLevel(logging.WARNING)

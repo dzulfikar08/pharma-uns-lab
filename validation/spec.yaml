@@ -1,0 +1,274 @@
+# Validation spec for the DCS-to-historian interface (Part 3).
+#
+# One file, so the traceability matrix is generated rather than kept by hand:
+#   URS (what the process owner needs) -> FS (how the system does it) -> risk (GAMP 5 method) -> test.
+# tools/oq.py reads it, runs the tests against a fresh stack, and writes the evidence to
+# docs/validation/runs/<run id>/. docs/validation/spec.md is rendered from it (tools/oq.py --render).
+#
+# A lab exercise in the shape of a validation package. Nobody has approved it: a site would have
+# the system owner, the process owner and QA review and sign each document before execution.
+
+system: pharma-uns-lab DCS-to-historian interface
+version: part3
+
+# The configuration under test. IQ-02 checks the running edge against it.
+validated_config:
+  FORMAT: sparkplug
+  BACKFILL: live-first
+  BACKFILL_RATE: "10000"
+  BACKFILL_WINDOW: "200"
+  STORE_SYNC: FULL
+  PUBLISH_MS: "250"
+
+# Test conditions (the simulator and the load, not the system under test).
+test_conditions:
+  UNITS: 50            # 50 reactor units + 50 energy meters = 900 tags
+  TRUTH_UNITS: "1,2,3,4,5"
+  FAULT_RATE: "0.01"   # simulated sensor faults per second per PV, so Bad and Uncertain values occur
+  baseline_s: 300
+  cut_s: 600
+  historian_outage_s: 300
+  edgekill_cut_s: 300
+  edge_dead_s: 30
+  clock_s: 180
+  clock_offset: "+5s"
+  settle_s: 30
+  recover_timeout_s: 900
+
+# Software components and their GAMP 5 category (docs/validation/plan.md explains each).
+components:
+  - { name: edge gateway, version: this repo, category: 5, note: "custom Rust application; uns.yaml is its configuration" }
+  - { name: historian writer, version: this repo, category: 5, note: "custom Rust application" }
+  - { name: HiveMQ CE, version: "2025.5", category: 1, note: "MQTT broker, infrastructure software; broker/config.xml" }
+  - { name: TimescaleDB on PostgreSQL, version: "2.24.0 / 17", category: 1, note: "database engine, infrastructure software" }
+  - { name: SQLite (bundled in the edge), version: "via rusqlite 0.44", category: 1, note: "embedded database engine" }
+  - { name: DCS and meter simulators, version: this repo, category: null, note: "test tools standing in for the DCS and meters; not part of the system" }
+
+urs:
+  - id: URS-01
+    text: Every configured DCS parameter and energy-meter register is recorded in the historian.
+    gxp: yes
+  - id: URS-02
+    text: A recorded value is identical to what the source produced, with its value, source timestamp and quality.
+    gxp: yes
+  - id: URS-03
+    text: Every record names its source through the site's ISA-95 namespace.
+    gxp: yes
+  - id: URS-04
+    text: No data is lost through a network outage of up to 10 minutes, a broker restart or a historian outage of up to 5 minutes.
+    gxp: yes
+  - id: URS-05
+    text: Data that was held during an outage and delivered later can be told apart from live data.
+    gxp: yes
+  - id: URS-06
+    text: A value is stored once, however many times it is delivered.
+    gxp: yes
+  - id: URS-07
+    text: The interface cannot change or delete a stored record.
+    gxp: yes
+  - id: URS-08
+    text: Record timestamps come from the source, not from the clock of the edge or the historian.
+    gxp: yes
+  - id: URS-09
+    text: The installed software and configuration are the ones that were tested.
+    gxp: yes
+  - id: URS-10
+    text: Live values reach the historian within 2 s (99th percentile), also while a backlog is being delivered.
+    gxp: no   # timeliness for operators; the record itself carries the source time
+
+fs:
+  - id: FS-01
+    urs: [URS-01, URS-03]
+    text: The edge maps each OPC UA node and Modbus register in config/uns.yaml to <enterprise>/<site>/<area>/<path>, for every unit.
+  - id: FS-02
+    urs: [URS-02, URS-08]
+    text: The edge subscribes to each OPC UA node with the default data change trigger (a value is reported when its value or status changes), carries the SourceTimestamp in milliseconds and folds the status code to 192 (Good), 64 (Uncertain) or 0 (Bad); a Bad value, which OPC UA servers send without a value, is kept as null with quality 0; the historian stores value, source time and quality unchanged. Modbus has no timestamps, so meter values are stamped by the edge clock at the poll.
+  - id: FS-03
+    urs: [URS-04]
+    text: The edge writes every sample to its SQLite journal (synchronous FULL) before publishing it, and marks it delivered only when the broker's PUBACK for its message arrives.
+  - id: FS-04
+    urs: [URS-04, URS-05, URS-10]
+    text: After a reconnect the edge resends undelivered samples flagged as historical, live data first, at most 10,000 samples a second; the historian stores them with via = backfill.
+  - id: FS-05
+    urs: [URS-04]
+    text: The edge publishes only while the historian's Sparkplug STATE says it is online.
+  - id: FS-06
+    urs: [URS-04]
+    text: The historian holds a persistent MQTT session and acknowledges a message only after its rows are committed.
+  - id: FS-07
+    urs: [URS-06]
+    text: The historian stores a value once per (tag, source time, value, quality); a later identical copy is dropped and counted. Two different values with the same source time are both kept, in arrival order.
+  - id: FS-08
+    urs: [URS-07]
+    text: The historian writes as the database role historian_writer, which may insert and read samples but not update, delete or truncate them.
+  - id: FS-09
+    urs: [URS-04]
+    text: The historian saves Sparkplug alias state with the rows it came with, so after a restart it decodes data the broker queued for it.
+  - id: FS-10
+    urs: [URS-09]
+    text: Edge and historian images carry the commit they were built from; uns.yaml, the broker configuration and the schema are version-controlled files mounted read-only.
+
+# GAMP 5 risk method: risk class from severity x probability (1 high, 3 low), risk priority from
+# class x detectability. Severity is to the GxP record (product quality and data integrity).
+risks:
+  - id: R-01
+    fs: [FS-03, FS-04]
+    hazard: Values produced during a network outage never reach the historian.
+    severity: H
+    probability: H
+    detectability: L
+    control: Journal at the edge, resend after reconnect.
+  - id: R-02
+    fs: [FS-03, FS-06]
+    hazard: The broker acknowledges data it later drops (a PUBACK only means the broker has it).
+    severity: H
+    probability: M
+    detectability: L
+    control: Historian acks after commit; backlog rate limit; journal reconciliation in test.
+  - id: R-03
+    fs: [FS-05, FS-06, FS-09]
+    hazard: Data is lost while the historian is down or after it restarts.
+    severity: H
+    probability: M
+    detectability: L
+    control: STATE gating, persistent session, persisted aliases.
+  - id: R-04
+    fs: [FS-02]
+    hazard: Value, timestamp or quality is altered in transit (conversion, rounding, time zone, mapping of status codes).
+    severity: H
+    probability: L
+    detectability: L
+    control: Compare every value of reference units with what the simulator produced.
+  - id: R-05
+    fs: [FS-01]
+    hazard: A tag is missing or mapped to the wrong path.
+    severity: H
+    probability: L
+    detectability: M
+    control: Namespace completeness check against uns.yaml.
+  - id: R-06
+    fs: [FS-07]
+    hazard: A value delivered twice is stored twice, so totals and counts are wrong.
+    severity: M
+    probability: H
+    detectability: M
+    control: Unique (tag, source_time) in the database.
+  - id: R-07
+    fs: [FS-04]
+    hazard: Held data is shown as live, or the backlog delays live values.
+    severity: M
+    probability: M
+    detectability: L
+    control: Historical flag; live-first resend with a rate limit.
+  - id: R-08
+    fs: [FS-02]
+    hazard: A wrong edge clock shifts record timestamps.
+    severity: H
+    probability: M
+    detectability: L
+    control: Timestamps from the DCS; the edge clock is never used for DCS data.
+  - id: R-12
+    fs: [FS-02]
+    hazard: Energy-meter values carry the edge's poll time, so a wrong edge clock shifts them.
+    severity: M
+    probability: M
+    detectability: M
+    control: Procedural (time synchronisation of the edge, not tested here). The historian measures the edge's clock offset from Sparkplug payload times, which makes a drift visible (OQ-10).
+  - id: R-09
+    fs: [FS-08]
+    hazard: A stored record is changed or deleted by the interface.
+    severity: H
+    probability: L
+    detectability: L
+    control: Least-privilege database role.
+  - id: R-10
+    fs: [FS-03]
+    hazard: The edge crashes or restarts and loses data.
+    severity: H
+    probability: M
+    detectability: M
+    control: "Journal survives the restart. Residual risk accepted for now: values the DCS produced while the edge was down are not recovered (needs OPC UA HistoryRead)."
+  - id: R-11
+    fs: [FS-10]
+    hazard: The installed software or configuration differs from what was tested.
+    severity: H
+    probability: L
+    detectability: M
+    control: Image revision label and configuration hashes checked at installation.
+
+tests:
+  - id: IQ-01
+    title: Images are built from the commit under test
+    fs: [FS-10]
+    phase: install
+    acceptance: The working tree is clean, and the edge and historian images carry the label org.opencontainers.image.revision equal to the commit under test.
+  - id: IQ-02
+    title: Configuration matches the repository and the validated settings
+    fs: [FS-10]
+    phase: install
+    acceptance: SHA-256 of uns.yaml, broker config.xml and init.sql inside the containers equals the files at the commit under test; the edge environment equals validated_config.
+  - id: IQ-03
+    title: Infrastructure versions are the specified ones
+    fs: [FS-10]
+    phase: install
+    acceptance: Broker image hivemq/hivemq-ce:2025.5, TimescaleDB extension 2.24.0, PostgreSQL 17.
+  - id: IQ-04
+    title: Schema and database role are as specified
+    fs: [FS-07, FS-08]
+    phase: install
+    acceptance: Unique index on samples (tag, source_time, value, value_text, quality) exists; the historian's session is connected as historian_writer.
+  - id: OQ-01
+    title: Every configured tag is recorded under its namespace path
+    fs: [FS-01]
+    phase: baseline
+    acceptance: The set of tags in the historian equals the set expanded from uns.yaml for the configured units and meters (no missing, no extra).
+  - id: OQ-02
+    title: Values, source timestamps and qualities are recorded unchanged
+    fs: [FS-02]
+    phase: baseline
+    acceptance: For the reference units, every value change the simulator wrote during the baseline is in the historian with the same value, source time (ms) and quality; 0 missing, 0 different; Bad and Uncertain values each occur at least once.
+  - id: OQ-03
+    title: Live values arrive on time in normal operation
+    fs: [FS-04]
+    phase: baseline
+    acceptance: Source to historian receive time for live DCS values in the baseline, p99 <= 2000 ms.
+  - id: OQ-04
+    title: Nothing is lost through a 10-minute link cut, and held data is flagged
+    fs: [FS-03, FS-04, FS-07]
+    phase: cut
+    acceptance: 0 watchdog values missing; 0 journal rows missing from the historian; no DCS value with source time from cut + 15 s to restore - 2 s is stored as live (it comes as backfill, or as the last value in a Sparkplug birth); the edge reports its backlog delivered within 600 s of restore; live values in the 120 s after restore p99 <= 2000 ms.
+  - id: OQ-05
+    title: Nothing is lost through a broker restart
+    fs: [FS-03, FS-06]
+    phase: broker
+    acceptance: 0 watchdog values missing; 0 journal rows missing from the historian.
+  - id: OQ-06
+    title: Nothing is lost through a 5-minute historian outage
+    fs: [FS-05, FS-06, FS-09]
+    phase: historian
+    acceptance: 0 watchdog values missing; 0 journal rows missing; 0 messages with unknown Sparkplug aliases.
+  - id: OQ-07
+    title: Each value is stored once and in sequence
+    fs: [FS-07]
+    phase: end
+    acceptance: For every watchdog tag over the whole run, consecutive stored rows (by source time) differ by exactly +1 except across gaps reported by the outage tests; 0 live values out of order.
+  - id: OQ-08
+    title: The interface's database role cannot change stored records
+    fs: [FS-08]
+    phase: baseline
+    acceptance: As historian_writer, UPDATE, DELETE and TRUNCATE on samples are refused (permission denied); inserting an exact copy of a stored row is dropped (with ON CONFLICT DO NOTHING) or refused (without); the stored row is unchanged.
+  - id: OQ-09
+    title: An edge restart loses nothing it had journaled
+    fs: [FS-03]
+    phase: edgekill
+    acceptance: 0 journal rows missing; every missing reference value has a source time between kill - 2 s and restart + 30 s (residual risk R-10).
+  - id: OQ-10
+    title: A wrong edge clock does not change record timestamps
+    fs: [FS-02]
+    phase: clock
+    acceptance: With the edge clock 5 s ahead, reference values in the phase are stored with the simulator's source time (0 missing, 0 different), and the historian's edge lag (Sparkplug payload time) is between -6000 and -4000 ms, which shows the offset was applied and is visible. Meter values are reported, not judged (R-12).
+  - id: OQ-11
+    title: Whole run, every reference value is accounted for
+    fs: [FS-02, FS-03, FS-04, FS-07]
+    phase: end
+    acceptance: Over the whole run, outside the OQ-09 dead window, every reference value change is stored unchanged (0 missing, 0 different) and the historian holds no reference-unit value the simulator never wrote.

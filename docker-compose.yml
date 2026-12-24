@@ -48,6 +48,9 @@ services:
     networks: [plant]
     environment:
       UNITS: ${UNITS:-1}
+      FAULT_RATE: ${FAULT_RATE:-0.002}
+      # Reference log for tools/oq.py: every write of these units, to /tmp/truth.jsonl
+      TRUTH_UNITS: ${TRUTH_UNITS:-}
     ports: ["127.0.0.1:4840:4840"]
 
   ems-sim:
@@ -59,7 +62,7 @@ services:
 
   edge:
     image: ${EDGE_IMAGE:-pharma-uns-lab-edge}
-    build: { context: ., target: edge }
+    build: { context: ., target: edge, args: { GIT_COMMIT: "${GIT_COMMIT:-unknown}" } }
     networks: [plant, uns]
     environment:
       FORMAT: ${FORMAT:-json}
@@ -90,11 +93,11 @@ services:
 
   historian:
     image: pharma-uns-lab-historian
-    build: { context: ., target: historian }
+    build: { context: ., target: historian, args: { GIT_COMMIT: "${GIT_COMMIT:-unknown}" } }
     networks: [uns]
     environment:
       MQTT_HOST: broker
-      PG_URL: host=db port=5432 user=postgres password=postgres dbname=historian
+      PG_URL: host=db port=5432 user=historian_writer password=historian dbname=historian
       MQTT_NODELAY: ${MQTT_NODELAY:-1}
     depends_on:
       broker: { condition: service_healthy }

@@ -19,7 +19,7 @@
 # the watchdog counter every reactor unit increments once a second:
 #   watchdog_missing   counter values that never reached the historian: data lost end to end
 #   journal_missing    rows in the edge's journal that are not in the historian (this edge only)
-#   duplicates         rows dropped because (tag, source_time) was already stored, by how they came
+#   duplicates         rows dropped because the same value at that source time was already stored, by how they came
 # Results append to docs/results/part2.csv.
 set -euo pipefail
 cd "$(dirname "$0")/.."

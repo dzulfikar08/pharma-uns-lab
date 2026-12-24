@@ -46,6 +46,8 @@ pub enum Value {
     Int(i64),
     F64(f64),
     Str(String),
+    /// No value: OPC UA sends a Bad value without one. Kept so the quality is not lost.
+    Null,
 }
 
 /// One value of one tag. `path` is relative to the area: `conjugation/cr-101/tic-101/pv`.
@@ -118,19 +120,25 @@ pub fn datatype_of(v: &Value) -> u32 {
         Value::Int(_) => dt::INT64,
         Value::F64(_) => dt::DOUBLE,
         Value::Str(_) => dt::STRING,
+        Value::Null => dt::DOUBLE,
     }
 }
 
-pub fn metric_value(v: &Value) -> metric::Value {
-    match v {
+/// The metric value; None for Value::Null, which goes as `is_null`.
+pub fn metric_value(v: &Value) -> Option<metric::Value> {
+    Some(match v {
         Value::Bool(b) => metric::Value::BooleanValue(*b),
         Value::Int(i) => metric::Value::LongValue(*i as u64),
         Value::F64(f) => metric::Value::DoubleValue(*f),
         Value::Str(s) => metric::Value::StringValue(s.clone()),
-    }
+        Value::Null => return None,
+    })
 }
 
 pub fn value_of(m: &Metric, datatype: u32) -> Option<Value> {
+    if m.is_null == Some(true) {
+        return Some(Value::Null);
+    }
     Some(match m.value.as_ref()? {
         metric::Value::BooleanValue(b) => Value::Bool(*b),
         metric::Value::LongValue(l) if datatype == dt::INT64 => Value::Int(*l as i64),

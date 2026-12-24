@@ -450,7 +450,8 @@ impl Publisher {
             let mut m = Metric {
                 alias: Some(i as u64),
                 timestamp: Some(s.source_ms as u64),
-                value: Some(uns::metric_value(&s.value)),
+                value: uns::metric_value(&s.value),
+                is_null: (s.value == Value::Null).then_some(true),
                 ..Default::default()
             };
             if historical {
@@ -544,7 +545,8 @@ impl Publisher {
                             timestamp: Some(s.source_ms as u64),
                             datatype: Some(t.datatype),
                             properties: Some(uns::quality_props(s.quality)),
-                            value: Some(uns::metric_value(&s.value)),
+                            value: uns::metric_value(&s.value),
+                            is_null: (s.value == Value::Null).then_some(true),
                             ..Default::default()
                         }
                     }

@@ -3,3 +3,4 @@ target
 __pycache__
 *.pyc
 data/
+docs/validation/runs/*-quick/

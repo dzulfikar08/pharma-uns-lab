@@ -7,8 +7,9 @@
 //! `spBv1.0/STATE/<id>` online while connected, and the broker sets it offline if it drops.
 //!
 //! Delivery: a persistent MQTT session, and a message is acknowledged (PUBACK) only after its rows
-//! are committed. Rows are keyed on (tag, source_time), so a value delivered twice is stored once;
-//! the second copy is counted as a duplicate.
+//! are committed. Rows are keyed on (tag, source_time, value, quality), so a value delivered twice
+//! is stored once and the second copy is counted as a duplicate, while two different values with
+//! the same source time are both kept, in arrival order.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -406,6 +407,11 @@ async fn main() -> anyhow::Result<()> {
                             let Some(v) = uns::value_of(m, m.datatype.unwrap_or(entry.1)) else {
                                 continue;
                             };
+                            // A birth's null is a placeholder for a tag with no value yet (stamped
+                            // with the birth time), not a value from the DCS: don't store it.
+                            if v == Value::Null && mtype == "DBIRTH" {
+                                continue;
+                            }
                             let src = m.timestamp.or(pl.timestamp).unwrap_or(0) as i64;
                             c.samples.fetch_add(1, Ordering::Relaxed);
                             let via = if mtype == "DBIRTH" {
@@ -572,7 +578,7 @@ async fn connect(url: &str) -> anyhow::Result<tokio_postgres::Client> {
     c.batch_execute(
         "create temp table if not exists stage (
              source_time timestamptz, tag text, value double precision, value_text text,
-             quality smallint, fmt text, recv_time timestamptz, via text)",
+             quality smallint, fmt text, recv_time timestamptz, via text, ord bigserial)",
     )
     .await?;
     Ok(c)
@@ -609,6 +615,7 @@ async fn write(
             Value::Int(i) => (Some(*i as f64), None),
             Value::Bool(b) => (Some(if *b { 1.0 } else { 0.0 }), None),
             Value::Str(s) => (None, Some(s.as_str())),
+            Value::Null => (None, None),
         };
         staged[via_index(r.via)] += 1;
         w.as_mut()
@@ -629,8 +636,8 @@ async fn write(
         .query(
             "with ins as (
                  insert into samples (source_time, tag, value, value_text, quality, fmt, recv_time, via)
-                 select source_time, tag, value, value_text, quality, fmt, recv_time, via from stage
-                 on conflict (tag, source_time) do nothing
+                 select source_time, tag, value, value_text, quality, fmt, recv_time, via from stage order by ord
+                 on conflict (tag, source_time, value, value_text, quality) do nothing
                  returning via)
              select via, count(*) from ins group by via",
             &[],

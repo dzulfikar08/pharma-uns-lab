@@ -5,7 +5,8 @@ want its connectivity built: every value keeps its source timestamp and its qual
 control system to the historian, and every step is measured.
 
 Part 1 is the data path (`git tag part1`); part 2 adds store-and-forward and measures what
-reaches the historian through an outage.
+reaches the historian through an outage; part 3 is a validation package with an automated IQ/OQ
+run.
 
 ```
 DCS simulator ──OPC UA──┐
@@ -47,10 +48,31 @@ Part 2 added:
   (`in-order`), at most `BACKFILL_RATE` samples a second (default 10,000). A Sparkplug edge publishes
   only while the historian's `STATE` is online.
 - **A historian that acknowledges only what it has committed**: a persistent session, PUBACK after the
-  transaction, rows keyed on (tag, source time) so a repeat is stored once and counted, Sparkplug
+  transaction, rows keyed on (tag, source time) so a repeat is stored once and counted (part 3 adds
+  value and quality to the key), Sparkplug
   alias state kept in the database, and the Sparkplug primary host `STATE`.
 - **A watchdog counter** in every simulated reactor (+1 a second), so loss is counted exactly.
 - Two Docker networks, `plant` and `uns`, so the edge's uplink can be cut on its own.
+
+Part 3 added:
+
+- **A validation package** ([docs/validation/](docs/validation/)): a [plan](docs/validation/plan.md)
+  with the GAMP 5 category of each component, and one spec file,
+  [validation/spec.yaml](validation/spec.yaml), holding the user requirements, functional spec,
+  risk assessment (GAMP 5 method) and test scripts with acceptance criteria, rendered to
+  [spec.md](docs/validation/spec.md) with a generated traceability matrix.
+- **An automated qualification run** (`tools/oq.py`): builds from a clean commit, checks the
+  installation (image revision labels, configuration hashes, versions, schema and role), then runs
+  a baseline, a 10-minute link cut, a broker restart, a 5-minute historian outage, an edge kill and
+  an edge clock 5 s ahead, judges 11 operational tests, and writes a report, evidence and a SHA-256
+  manifest to `docs/validation/runs/<run id>/`.
+- **A reference log** in the DCS simulator (`TRUTH_UNITS`): every value it writes for five units,
+  which the accuracy tests compare with the historian field by field.
+- **Two fixes the first runs found**: the edge dropped Bad values (OPC UA sends them without a
+  value), and the historian dropped the second of two values with the same source time. Rows are now
+  keyed on (tag, source time, value, quality), and Bad values are stored as null with quality 0.
+- **The historian writes as `historian_writer`**, a role that can insert and read samples but not
+  update, delete or truncate them.
 
 ## Run it
 
@@ -64,6 +86,8 @@ docker compose exec db psql -U postgres -d historian \
 tools/bench.sh                                     # the part 1 measurements
 SCENARIO=cut OUTAGE_S=600 FORMAT=sparkplug UNITS=200 tools/faults.sh   # one part 2 fault run
 tools/part2-matrix.sh a                            # the part 2 runs (steady, a, b, c)
+uv run tools/oq.py                                 # the part 3 qualification run (about 35 minutes)
+uv run tools/oq.py --quick                         # the same with short phases, not for record
 ```
 
 The part 2 runs compare against the part 1 edge, built from its tag:
@@ -110,8 +134,8 @@ At 200 units (3,150 tags):
 
 - No recovery of what the edge never saw: an edge that is down misses DCS values, which only the
   DCS's own history (OPC UA HistoryRead) could fill in.
-- No validation package. Part 3: GAMP 5 category assessment, URS/FS, test scripts with acceptance
-  criteria, an automated OQ run that produces evidence and a traceability matrix.
+- No procedures, performance qualification or approvals: the validation package shows the shape,
+  and nobody has signed it ([plan](docs/validation/plan.md)).
 - No security. OPC UA runs with security mode None, MQTT has no TLS or logins, everything is on two flat
   Docker networks. Part 4: zones and conduits (IEC 62443), a DMZ broker bridge, and tests of what
   each zone cannot reach.

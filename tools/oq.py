@@ -506,8 +506,12 @@ class Run:
             from g where nv is not null and nv - v <> 1 order by source_time""")
         out_ = []
         for tag, t, nt, v, nv, missing in rows:
-            start = dt.datetime.fromisoformat(t.replace("Z", "+00:00"))
-            phase = next((n for n, p in self.phase.items() if p["start"] - dt.timedelta(seconds=5) <= start < p["end"]), "between phases")
+            # A gap belongs to the phase its middle falls in: its first stored neighbour is the last
+            # value before the fault, often just before the phase began.
+            a = dt.datetime.fromisoformat(t.replace("Z", "+00:00"))
+            b = dt.datetime.fromisoformat(nt.replace("Z", "+00:00"))
+            mid = a + (b - a) / 2
+            phase = next((n for n, p in self.phase.items() if p["start"] <= mid < p["end"]), "between phases")
             out_.append({"tag": tag, "from": t, "to": nt, "v": int(v), "next": int(nv), "missing": int(missing), "phase": phase})
         return out_
 

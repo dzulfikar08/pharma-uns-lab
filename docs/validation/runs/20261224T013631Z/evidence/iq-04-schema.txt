@@ -1,5 +1,0 @@
-indexes on samples:
-CREATE INDEX samples_source_time_idx ON public.samples USING btree (source_time DESC)
-CREATE UNIQUE INDEX samples_tag_source_time_value_value_text_quality_idx ON public.samples USING btree (tag, source_time DESC, value, value_text, quality) NULLS NOT DISTINCT
-
-TCP sessions on historian by role: historian_writer

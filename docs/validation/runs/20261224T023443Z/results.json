@@ -1,0 +1,109 @@
+{
+  "IQ-01": {
+    "passed": true,
+    "actual": "working tree clean; edge label 81f7a8a3cddcdf19c172fb63808b5b7de1fb703d, historian label 81f7a8a3cddcdf19c172fb63808b5b7de1fb703d; commit 81f7a8a3cddc",
+    "evidence": [
+      "evidence/iq-01-images.json"
+    ]
+  },
+  "IQ-02": {
+    "passed": true,
+    "actual": "all match",
+    "evidence": [
+      "evidence/iq-02-configuration.csv"
+    ]
+  },
+  "IQ-03": {
+    "passed": true,
+    "actual": "broker hivemq/hivemq-ce:2025.5, TimescaleDB 2.24.0, PostgreSQL 17.7",
+    "evidence": [
+      "evidence/iq-03-versions.txt"
+    ]
+  },
+  "IQ-04": {
+    "passed": true,
+    "actual": "unique (tag, source_time, value, value_text, quality) index present; historian sessions as historian_writer",
+    "evidence": [
+      "evidence/iq-04-schema.txt"
+    ]
+  },
+  "OQ-08": {
+    "passed": true,
+    "actual": "update/delete/truncate: ERROR:  permission denied for table samples; ERROR:  permission denied for table samples; ERROR:  permission denied for table samples; insert copy with on conflict: INSERT 0 0; plain insert copy: ERROR:  duplicate key value violates unique constraint \"_hyper_1_1_chunk_samples_tag_source_time_value_value_text_quali\"; stored row unchanged: True",
+    "evidence": [
+      "evidence/oq-08-writer-role.txt"
+    ]
+  },
+  "OQ-01": {
+    "passed": true,
+    "actual": "900 tags stored, 900 expected; 0 missing, 0 extra",
+    "evidence": [
+      "evidence/oq-01-tags.csv"
+    ]
+  },
+  "OQ-02": {
+    "passed": true,
+    "actual": "10345 reference value changes (138 Uncertain, 32 Bad): 0 missing, 0 different; 0 stored values the simulator never wrote (judged in OQ-11)",
+    "evidence": [
+      "evidence/oq-02-missing.csv",
+      "evidence/oq-02-different.csv"
+    ]
+  },
+  "OQ-03": {
+    "passed": true,
+    "actual": "103601 live DCS values, p50 136 ms, p99 243 ms, max 257 ms",
+    "evidence": []
+  },
+  "OQ-04": {
+    "passed": true,
+    "actual": "watchdog values missing 0; journal rows missing 0; 0 of 185862 DCS values held during the cut stored as live (backfill 185512, birth 350); backlog delivered in 30274 ms; live after restore p50 137 / p99 247 / max 294 ms",
+    "evidence": [
+      "evidence/watchdog-gaps.csv"
+    ]
+  },
+  "OQ-05": {
+    "passed": true,
+    "actual": "watchdog values missing 0; journal rows missing 0; backlog delivered in 2471 ms",
+    "evidence": [
+      "evidence/watchdog-gaps.csv"
+    ]
+  },
+  "OQ-06": {
+    "passed": true,
+    "actual": "watchdog values missing 0; journal rows missing 0; unknown aliases 0; backlog delivered in 16004 ms",
+    "evidence": [
+      "evidence/watchdog-gaps.csv"
+    ]
+  },
+  "OQ-07": {
+    "passed": true,
+    "actual": "0 repeated or backward steps; 0 gaps outside edge restarts; out-of-order live values 0; copies dropped by the historian: live 0, backfill 4935, birth 1124",
+    "evidence": [
+      "evidence/watchdog-gaps.csv"
+    ]
+  },
+  "OQ-09": {
+    "passed": true,
+    "actual": "journal rows missing 0; 914 reference values missing, source times 2026-12-24T03:01:05.173+00:00 to 2026-12-24T03:01:34.174+00:00 (allowed 2026-12-24T03:01:03.459Z to 2026-12-24T03:02:05.665Z); watchdog values missing 1470 (edge down 30 s, 50 units)",
+    "evidence": [
+      "evidence/oq-09-missing.csv",
+      "evidence/watchdog-gaps.csv"
+    ]
+  },
+  "OQ-10": {
+    "passed": true,
+    "actual": "5720 reference value changes: 0 missing, 0 different; historian edge lag p50 -4997 ms; meter values (edge-stamped, R-12) receive minus source time p50 -4993 ms",
+    "evidence": [
+      "evidence/oq-10-missing.csv",
+      "evidence/oq-10-different.csv"
+    ]
+  },
+  "OQ-11": {
+    "passed": true,
+    "actual": "61335 reference value changes: 0 missing outside edge restarts (914 in all, dead windows: edge kill (OQ-09) 2026-12-24T03:01:03.459Z to 2026-12-24T03:02:05.665Z; edge restart for the clock test 2026-12-24T03:04:24.306Z to 2026-12-24T03:05:06.402Z), 0 different; 0 stored values the simulator never wrote",
+    "evidence": [
+      "evidence/oq-11-missing.csv",
+      "evidence/oq-11-different.csv"
+    ]
+  }
+}

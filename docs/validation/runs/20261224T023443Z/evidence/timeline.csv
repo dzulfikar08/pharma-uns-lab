@@ -1,0 +1,32 @@
+utc,event
+2026-12-24T02:34:52.744Z,stack started
+2026-12-24T02:34:57.996Z,all 900 tags seen
+2026-12-24T02:35:28.480Z,phase baseline: start
+2026-12-24T02:40:58.502Z,phase baseline: end
+2026-12-24T02:40:58.507Z,phase cut: start
+2026-12-24T02:40:58.561Z,uplink cut
+2026-12-24T02:50:58.690Z,uplink restored
+2026-12-24T02:51:34.373Z,edge backlog delivered: 30274 ms
+2026-12-24T02:52:04.385Z,phase cut: end
+2026-12-24T02:52:04.387Z,phase broker: start
+2026-12-24T02:52:04.387Z,restarting the broker
+2026-12-24T02:52:09.208Z,broker restarted
+2026-12-24T02:52:14.359Z,edge backlog delivered: 2471 ms
+2026-12-24T02:52:44.370Z,phase broker: end
+2026-12-24T02:52:44.372Z,phase historian: start
+2026-12-24T02:52:44.461Z,killing the historian
+2026-12-24T02:57:44.747Z,historian started
+2026-12-24T02:58:05.108Z,edge backlog delivered: 16004 ms
+2026-12-24T02:58:35.119Z,phase historian: end
+2026-12-24T02:58:35.121Z,phase edgekill: start
+2026-12-24T02:58:35.220Z,uplink cut
+2026-12-24T03:01:05.459Z,edge killed
+2026-12-24T03:01:35.665Z,edge started (still cut off)
+2026-12-24T03:03:35.750Z,uplink restored
+2026-12-24T03:03:56.152Z,edge backlog delivered: 15000 ms
+2026-12-24T03:04:26.155Z,phase edgekill: end
+2026-12-24T03:04:26.157Z,phase clock: start
+2026-12-24T03:04:26.306Z,recreating the edge with its clock +5s
+2026-12-24T03:04:36.402Z,edge running with offset clock
+2026-12-24T03:08:06.419Z,phase clock: end
+2026-12-24T03:08:06.422Z,run end; stopping the edge

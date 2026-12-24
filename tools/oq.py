@@ -977,8 +977,9 @@ class Run:
             nonbf = vias.get("live", "0")
             total = str(sum(int(v) for v in vias.values()))
             self.metrics["cut_held_via"] = vias
-            # Up to 120 s after restore, but not into the next phase (its own faults delay live values).
-            n, p50, p99, mx = self.latency(p["restore"], min(p["restore"] + dt.timedelta(seconds=120), p["end"]))
+            # Up to 120 s after restore, but stopping 5 s before the phase ends: the next phase's fault
+            # starts at once, and values published just before it are delayed by it (D-06).
+            n, p50, p99, mx = self.latency(p["restore"], min(p["restore"] + dt.timedelta(seconds=120), p["end"] - dt.timedelta(seconds=5)))
             bf = self.metrics.get("cut_backfill_ms")
             self.metrics["cut_recovery_live"] = [n, p50, p99, mx]
             ok = lost("cut") == 0 and jm == 0 and nonbf == "0" and int(total) > 0 and bf is not None and bf <= 600_000 \

@@ -340,7 +340,7 @@ tests:
     title: Nothing is lost through a 10-minute link cut, and held data is flagged
     fs: [FS-03, FS-04, FS-07]
     phase: cut
-    acceptance: 0 watchdog values missing; 0 journal rows missing from the historian; no DCS value with source time from cut + 15 s to restore - 2 s is stored as live (it comes as backfill, or as the last value in a Sparkplug birth); the edge reports its backlog delivered within 600 s of restore; live values from restore to 120 s after it (or the end of the phase, if sooner) p99 <= 2000 ms.
+    acceptance: 0 watchdog values missing; 0 journal rows missing from the historian; no DCS value with source time from cut + 15 s to restore - 2 s is stored as live (it comes as backfill, or as the last value in a Sparkplug birth); the edge reports its backlog delivered within 600 s of restore; live values from restore to 120 s after it (or to 5 s before the phase ends, if sooner) p99 <= 2000 ms.
   - id: OQ-05
     title: Nothing is lost through a restart of either broker
     fs: [FS-03, FS-06, FS-14]

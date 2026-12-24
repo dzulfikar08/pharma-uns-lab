@@ -1,0 +1,13 @@
+broker,from,case,expected,result,detail,ok
+site-broker,edge,"plain TCP 1883, no login",refuse,tcp_failed,[Errno 111] Connection refused,True
+site-broker,edge,"TLS without a client certificate, valid login",refuse,no_connack,,True
+site-broker,edge,"TLS, certificate from another CA, valid login",refuse,no_connack,,True
+site-broker,edge,"TLS, lab certificate, no login",refuse,refused,Bad user name or password,True
+site-broker,edge,"TLS, lab certificate, wrong password",refuse,refused,Not authorized,True
+site-broker,edge,"TLS, lab certificate, valid login (positive control)",connect,connected,Success,True
+dmz-broker,historian,"plain TCP 1883, no login",refuse,tcp_failed,[Errno 111] Connection refused,True
+dmz-broker,historian,"TLS without a client certificate, valid login",refuse,no_connack,,True
+dmz-broker,historian,"TLS, certificate from another CA, valid login",refuse,no_connack,,True
+dmz-broker,historian,"TLS, lab certificate, no login",refuse,refused,Bad user name or password,True
+dmz-broker,historian,"TLS, lab certificate, wrong password",refuse,refused,Not authorized,True
+dmz-broker,historian,"TLS, lab certificate, valid login (positive control)",connect,connected,Success,True

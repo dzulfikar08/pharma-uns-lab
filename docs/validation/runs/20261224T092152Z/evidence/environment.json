@@ -1,0 +1,85 @@
+{
+  "run_id": "20261224T092152Z",
+  "commit": "dabfa40435804e51502c1278878c15b3eea94e1e",
+  "dirty": false,
+  "edge_image": "pharma-uns-lab-edge",
+  "negative_control": false,
+  "spec_sha256": "42722f0ec13c9bea900ec99ea7094b24f0a3abc19c9e5a0e650fbdc775acbf73",
+  "runner_sha256": "df1e70a3c9835bd1552ca3b24f9ec3d9d4c8ba3e34bdc55b5fed7ec57dee11fb",
+  "compose_env": {
+    "FORMAT": "sparkplug",
+    "BACKFILL": "live-first",
+    "BACKFILL_RATE": "10000",
+    "BACKFILL_WINDOW": "200",
+    "STORE_SYNC": "FULL",
+    "PUBLISH_MS": "250",
+    "OPCUA_SECURITY": "sign-encrypt",
+    "MQTT_PORT": "8883",
+    "UNITS": "50",
+    "TRUTH_UNITS": "1,2,3,4,5",
+    "FAULT_RATE": "0.01",
+    "EDGE_IMAGE": "pharma-uns-lab-edge",
+    "GIT_COMMIT": "dabfa40435804e51502c1278878c15b3eea94e1e",
+    "FAKETIME": "",
+    "EDGE_PRELOAD": ""
+  },
+  "test_conditions": {
+    "UNITS": 50,
+    "TRUTH_UNITS": "1,2,3,4,5",
+    "FAULT_RATE": "0.01",
+    "baseline_s": 300,
+    "cut_s": 600,
+    "historian_outage_s": 300,
+    "edgekill_cut_s": 300,
+    "edge_dead_s": 30,
+    "clock_s": 180,
+    "clock_offset": "+5s",
+    "settle_s": 30,
+    "recover_timeout_s": 900
+  },
+  "docker": "27.5.1",
+  "host": "Darwin 27.0.0 arm64",
+  "metrics": {
+    "cut_backfill_ms": 29981,
+    "dmzcut_backfill_ms": 29756,
+    "dmzcut_pause_s": 8.8,
+    "site-broker_backfill_ms": 2338,
+    "dmz-broker_backfill_ms": 2337,
+    "historian_backfill_ms": 16078,
+    "bridgekill_backfill_ms": 3445,
+    "edgekill_backfill_ms": 14821,
+    "out_of_order": 0,
+    "dup_live": 0,
+    "dup_backfill": 7162,
+    "dup_birth": 2368,
+    "unknown_alias": 0,
+    "baseline_live": [
+      "105059",
+      "128",
+      "242",
+      "342"
+    ],
+    "cut_held_via": {
+      "backfill": "183472",
+      "birth": "360"
+    },
+    "cut_recovery_live": [
+      "19100",
+      "187",
+      "2194",
+      "600940"
+    ],
+    "dmzcut_held_via": {
+      "backfill": "184581",
+      "birth": "361"
+    },
+    "edgekill_watchdog_lost": 1465,
+    "clock_edge_lag_ms": "-4992",
+    "clock_meter_live": [
+      "27000",
+      "-4988",
+      "-4931",
+      "-4901"
+    ]
+  }
+}

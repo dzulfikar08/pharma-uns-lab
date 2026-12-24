@@ -5,7 +5,8 @@ encryption, and adds tests of what each part can and cannot reach to the validat
 follows the shape of IEC 62443-3-2: describe the system under consideration, split it into zones
 and conduits, assess the risk of each, and write down the requirements that come out. **No security
 level is claimed or assessed.** A site would do this with its OT security team, against its own
-threat model, and an assessor would check the result. Nothing here was reviewed by anyone.
+threat model, and an assessor would check the result. Nothing here was reviewed by anyone. Write-up:
+[Four zones and a bridge](https://dzulfikar.com/articles/pharma-uns-lab-zones/).
 
 ## The system under consideration
 

@@ -174,7 +174,7 @@ Part 3: [validation plan](docs/validation/plan.md), [spec](docs/validation/spec.
 - Killing the edge for 30 s lost 1,470 watchdog values (30 per unit), the stated residual risk.
 
 Part 4: [security.md](docs/validation/security.md), [summary](docs/validation/summary.md), record run
-[20261224T115753Z](docs/validation/runs/20261224T115753Z/report.md). At 50 units (900 tags):
+[20261224T115753Z](docs/validation/runs/20261224T115753Z/report.md). Write-up: [Four zones and a bridge](https://dzulfikar.com/articles/pharma-uns-lab-zones/). At 50 units (900 tags):
 
 - The record run passed 23 of 23 tests, the five security tests and the eleven from Part 3
   among them. 478 connection attempts between containers were open exactly where the zone model

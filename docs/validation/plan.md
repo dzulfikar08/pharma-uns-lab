@@ -1,6 +1,7 @@
 # Validation plan: DCS-to-historian interface
 
-Part 3 of pharma-uns-lab. This is a lab exercise in the shape of a validation package for the
+Part 3 of pharma-uns-lab, extended in Part 4 with zones, logins and encryption (see
+[security.md](security.md)). This is a lab exercise in the shape of a validation package for the
 interface built in Parts 1 and 2. Nobody reviewed or approved it. One person wrote the plan, the
 spec and the tests, and ran them. A site would have the system owner, the process owner and QA
 review and sign each document before the tests are executed, and a second person would review the
@@ -12,15 +13,21 @@ The path from the control system to the historian's database:
 
 ```
 DCS (OPC UA) ─┐
-              ├─ edge gateway ── MQTT (HiveMQ CE) ── historian writer ── TimescaleDB
-meters (Modbus)┘   + SQLite journal
+              ├─ edge gateway ── site broker ── bridge ── DMZ broker ── historian writer ── TimescaleDB
+meters (Modbus)┘   + SQLite journal  (HiveMQ CE)            (HiveMQ CE)
 ```
+
+Since Part 4 the path runs through four zones (control, site operations, DMZ, enterprise), with TLS
+and a login on every MQTT connection and encrypted OPC UA ([security.md](security.md)).
 
 In scope:
 
 - the edge gateway: mapping to the ISA-95 namespace, timestamps and quality, the journal, resending
   after an outage;
-- the broker as configured for the lab;
+- both brokers as configured for the lab, including their logins and topic permissions;
+- the bridge between them: acknowledging hop by hop, carrying the historian's state down, letting
+  only rebirth requests through;
+- the zones and conduits, and the TLS and OPC UA security settings;
 - the historian writer: commit before acknowledging, one row per tag and source time, the database
   role it writes with;
 - the schema those three rely on.
@@ -31,8 +38,9 @@ Out of scope, and why:
   validated on its own, usually as a configured product (GAMP 5 category 4).
 - **Anything that reads the historian:** reports, trends, batch review screens. These would be
   validated where they are used.
-- **Security:** authentication, TLS, network zones. That is Part 4. Until then any client on the lab
-  network can publish to the broker.
+- **Security beyond the interface:** people and their access, engineering workstations, remote access,
+  monitoring and alerting, patching, certificate rotation and revocation. [security.md](security.md)
+  lists what Part 4 covers and what it leaves out.
 - **Operating procedures:** backup and restore, archiving, time synchronisation of the edge, change
   control, periodic review, user access. A site would cover these in its procedures. The lab has no
   such procedures, and no user interface whose access would need managing.
@@ -47,7 +55,7 @@ and EU GMP Annex 11 for electronic records, and ALCOA+ as the working checklist.
 
 | ALCOA+ | What it means here | Where it is covered |
 |---|---|---|
-| Attributable | Each record names its source: the tag's ISA-95 path. The data is machine-generated, so there is no person to attribute it to. | FS-01, OQ-01 |
+| Attributable | Each record names its source: the tag's ISA-95 path. The data is machine-generated, so there is no person to attribute it to. Since Part 4, only the authenticated edge identity can publish a node's data. | FS-01, FS-12, OQ-01, OQ-16 |
 | Legible | Values are stored as numbers or text with their quality, and can be read with SQL. | schema |
 | Contemporaneous | The record carries the time the source produced it, not the time it arrived. | FS-02, OQ-02, OQ-10 |
 | Original | The first copy that arrives is kept, and later copies are dropped. The interface cannot alter a stored row. | FS-07, FS-08, OQ-07, OQ-08 |
@@ -60,8 +68,9 @@ and EU GMP Annex 11 for electronic records, and ALCOA+ as the working checklist.
 **No audit trail.** Part 11 expects audit trails for record changes (11.10(e)). This interface has
 no function that changes a record, and OQ-08 shows that its database role cannot change one. Only
 the database owner can, and a site would control that account by procedure. The role can still
-*insert* a row that never came from the DCS. Authentication on the broker (Part 4) narrows who
-could cause that.
+*insert* a row that never came from the DCS. Since Part 4, the brokers accept data only from
+authenticated identities with permission for those topics (OQ-16), which narrows who could cause that
+to someone holding the edge's or the bridge's key and password (R-18).
 
 ## GAMP 5 categories
 
@@ -69,7 +78,9 @@ could cause that.
 |---|---|---|
 | Edge gateway | 5, custom | Written for this lab. `config/uns.yaml` configures it, but the code itself is bespoke, so it gets the full life cycle: requirements, specification, risk-based testing. |
 | Historian writer | 5, custom | Same reasoning. |
-| HiveMQ CE | 1, infrastructure | A message broker, used as delivered with a configuration file. The configuration is under version control, and IQ checks both the version and the configuration. Its behaviour that matters here is tested through the interface (OQ-05, and R-02's finding from Part 2). |
+| Bridge | 5, custom | Same reasoning (Part 4). |
+| HiveMQ CE | 1, infrastructure | A message broker, used as delivered with a configuration file, as the site and the DMZ broker. The configuration is under version control, and IQ checks both the version and the configuration. Its behaviour that matters here is tested through the interface (OQ-05, and R-02's finding from Part 2). |
+| HiveMQ file RBAC extension | 1, infrastructure | Security software, used as delivered. What matters is its configuration (the logins and topic permissions, generated per installation), which OQ-15 and OQ-16 test directly. |
 | TimescaleDB on PostgreSQL | 1, infrastructure | A database engine. IQ checks the version and the schema. |
 | SQLite, bundled in the edge | 1, infrastructure | An embedded database engine. It is exercised through FS-03. |
 | DCS and meter simulators | not part of the system | Test tools. The reference log the DCS simulator writes is what OQ-02, OQ-10 and OQ-11 compare against. |
@@ -108,6 +119,17 @@ A test that cannot fail proves nothing. Two things check that these can:
   ```
   EDGE_IMAGE=pharma-uns-lab-edge:part1 uv run tools/oq.py --phases baseline,cut
   ```
+
+  For the security tests (Part 4), the same probes run against the Part 3 stack, which has two flat
+  networks, plain MQTT and no logins, and must fail:
+
+  ```
+  uv run tools/oq.py --security-negative part3
+  ```
+
+- **Positive controls.** Each security test that expects a refusal also makes the allowed attempt
+  (a valid login, a permitted subscription, a rebirth request), so a test cannot pass just because
+  nothing works.
 
 - **Independent reference.** The DCS simulator logs every value it writes for five reference
   units. Every check of accuracy compares the historian against that log, not against the edge's
